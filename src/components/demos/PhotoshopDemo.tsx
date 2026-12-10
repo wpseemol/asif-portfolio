@@ -191,7 +191,7 @@ export default function PhotoshopDemo() {
 
   const loadFromSrc = (src: string, stockId?: string) => {
     const img = new Image();
-    img.onload = () => {
+    const apply = () => {
       sourceRef.current = img;
       setHasImage(true);
       setCropped(false);
@@ -200,7 +200,11 @@ export default function PhotoshopDemo() {
       initCropForImage(img);
       setHint("Space+wheel zoom · Space+drag move · Ctrl ± / buttons");
     };
+    img.onload = apply;
+    img.onerror = () => setHint("Could not load image — try Upload");
     img.src = src;
+    // Cached images may already be complete before onload fires in some browsers
+    if (img.complete && img.naturalWidth > 0) apply();
   };
 
   useEffect(() => {
