@@ -289,14 +289,7 @@ a {
   max-width: none;
 }
 
-/* Full-view pin: free vertical space so the canvas stays on screen */
-.studio-frame[data-expanded="true"] .demo-service-aside {
-  display: none;
-}
-
-.studio-frame[data-expanded="true"] .demo-service-bottom {
-  display: none;
-}
+/* Keep service dock / Contact visible in full view — user can collapse */
 
 /*
  * Shared editor sizing — Photoshop / Illustrator / Premiere
@@ -312,7 +305,7 @@ a {
 }
 
 .studio-frame[data-expanded="true"] .studio-demo-shell {
-  --editor-chrome: 212px;
+  --editor-chrome: 260px;
 }
 
 .demo-topbar {
@@ -367,8 +360,13 @@ a {
 
 .demo-service-bottom {
   flex: 0 0 auto;
-  min-height: 72px;
+  min-height: 44px;
   box-sizing: border-box;
+  z-index: 2;
+}
+
+.demo-service-aside {
+  z-index: 2;
 }
 
 .vip-photoshop .demo-main,
@@ -380,25 +378,18 @@ a {
 }
 
 /*
- * Full view: editor is viewport − 5px. Hide the right inspector so the
- * canvas can keep --demo-h without being crushed by a stacked panel.
+ * Full view: keep canvas height; inspector stays available (user can
+ * collapse the services dock). Prefer side-by-side grid when space allows.
  */
 .studio-frame[data-expanded="true"] .demo-main > .flex {
   flex: 1 1 auto;
   min-height: 0;
 }
 
-.studio-frame[data-expanded="true"] .demo-main .grid {
-  display: block;
-}
-
-.studio-frame[data-expanded="true"] .demo-main .grid > :not(.demo-canvas-pad) {
-  display: none;
-}
-
 .studio-frame[data-expanded="true"] .demo-canvas-pad {
-  display: block;
-  width: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .demo-tool-rail {

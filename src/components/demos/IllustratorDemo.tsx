@@ -467,8 +467,15 @@ export default function IllustratorDemo({ switcher }: Props) {
         onClose={(id) => dispatch(closeDocument(id))}
         onMinimize={(id) => dispatch(minimizeDocument(id))}
         onRestore={(id) => dispatch(restoreDocument(id))}
-        onNew={() => dispatch(openDocument({ title: `Logo-${docs.length + 1}` }))}
-        newLabel="New file"
+        onNew={() =>
+          dispatch(
+            openDocument({
+              title: `Untitled-${docs.length + 1}`,
+              blank: true,
+            }),
+          )
+        }
+        newLabel="Blank"
       />
 
       <div className="demo-subbar flex items-center border-b border-white/10 px-3 md:px-4">
@@ -611,57 +618,75 @@ export default function IllustratorDemo({ switcher }: Props) {
                         clipPath="url(#ai-artboard-clip)"
                         transform={`translate(${objectOffset.x} ${objectOffset.y})`}
                       >
-                        {layout === "badge" ? (
-                          <>
-                            <circle
-                              cx="160"
-                              cy="100"
-                              r="70"
-                              fill="none"
-                              stroke={color}
-                              strokeWidth="2.5"
-                            />
-                            {showIcon ? (
-                              <g transform="translate(128, 68)">
-                                <IconGlyph
-                                  key={icon}
-                                  id={icon}
-                                  color={color}
-                                  size={64}
-                                />
-                              </g>
-                            ) : null}
-                            {showText ? (
-                              <text
-                                x="160"
-                                y="200"
-                                textAnchor="middle"
-                                fill={color}
-                                fontSize="18"
-                                fontFamily="var(--font-display), sans-serif"
-                                fontWeight="700"
-                                letterSpacing="3"
-                                textLength={Math.min(200, brandLabel.length * 14)}
-                                lengthAdjust="spacingAndGlyphs"
-                              >
-                                {brandLabel}
-                              </text>
-                            ) : null}
-                            <text
-                              x="160"
-                              y="222"
-                              textAnchor="middle"
-                              fill={color}
-                              opacity="0.65"
-                              fontSize="10"
-                              letterSpacing="4"
-                              textLength={Math.min(180, tagLabel.length * 11)}
-                              lengthAdjust="spacingAndGlyphs"
-                            >
-                              {tagLabel}
-                            </text>
-                          </>
+                    {/* Empty blank artboard guide */}
+                    {!showIcon && !brandLabel.trim() ? (
+                      <text
+                        x="160"
+                        y="120"
+                        textAnchor="middle"
+                        fill="#94a3b8"
+                        fontSize="12"
+                        fontFamily="var(--font-body), sans-serif"
+                      >
+                        Blank artboard — type text or pick an icon
+                      </text>
+                    ) : null}
+
+                    {layout === "badge" ? (
+                      <>
+                        {showIcon || brandLabel.trim() ? (
+                          <circle
+                            cx="160"
+                            cy="100"
+                            r="70"
+                            fill="none"
+                            stroke={color}
+                            strokeWidth="2.5"
+                          />
                         ) : null}
+                        {showIcon ? (
+                          <g transform="translate(128, 68)">
+                            <IconGlyph
+                              key={icon}
+                              id={icon}
+                              color={color}
+                              size={64}
+                            />
+                          </g>
+                        ) : null}
+                        {showText && brandLabel.trim() ? (
+                          <text
+                            x="160"
+                            y="200"
+                            textAnchor="middle"
+                            fill={color}
+                            fontSize="18"
+                            fontFamily="var(--font-display), sans-serif"
+                            fontWeight="700"
+                            letterSpacing="3"
+                            textLength={Math.min(200, brandLabel.length * 14)}
+                            lengthAdjust="spacingAndGlyphs"
+                          >
+                            {brandLabel}
+                          </text>
+                        ) : null}
+                        {tagLabel.trim() ? (
+                          <text
+                            x="160"
+                            y="222"
+                            textAnchor="middle"
+                            fill={color}
+                            opacity="0.65"
+                            fontSize="10"
+                            letterSpacing="4"
+                            textLength={Math.min(180, tagLabel.length * 11)}
+                            lengthAdjust="spacingAndGlyphs"
+                          >
+                            {tagLabel}
+                          </text>
+                        ) : null}
+                      </>
+                    ) : null}
 
                         {layout === "horizontal" ? (
                           <>
@@ -941,6 +966,46 @@ export default function IllustratorDemo({ switcher }: Props) {
                     />
                   ))}
                 </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
+                  Artboard
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dispatch(fitView());
+                  }}
+                  className="border border-white/15 px-2 py-1 text-[10px] uppercase tracking-wider text-white/60 hover:border-[#5eead4]/50 hover:text-[#5eead4]"
+                >
+                  Reset view
+                </button>
+              </div>
+
+              <div className="border border-white/10 bg-black/25 px-3 py-2">
+                <p className="text-[10px] uppercase tracking-[0.18em] text-[#5eead4]/70">
+                  Tools check
+                </p>
+                <ul className="mt-2 space-y-1 text-[11px] text-white/60">
+                  <li className={tool === "move" || tool === "select" ? "text-[#5eead4]" : ""}>
+                    Move / Select · drag logo{" "}
+                    {tool === "move" || tool === "select" ? "●" : "○"}
+                  </li>
+                  <li className={tool === "type" ? "text-[#5eead4]" : ""}>
+                    Type · edit brand text {tool === "type" ? "●" : "○"}
+                  </li>
+                  <li className={tool === "pan" ? "text-[#5eead4]" : ""}>
+                    Pan · pasteboard {tool === "pan" ? "●" : "○"}
+                  </li>
+                  <li className={tool === "zoom" ? "text-[#5eead4]" : ""}>
+                    Zoom · Alt = out {tool === "zoom" ? "●" : "○"}
+                  </li>
+                  <li>
+                    Text / Icon · panel fields{" "}
+                    {showText || showIcon ? "●" : "○"}
+                  </li>
+                </ul>
               </div>
             </aside>
           </div>

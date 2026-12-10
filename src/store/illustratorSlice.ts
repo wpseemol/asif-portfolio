@@ -163,13 +163,27 @@ const illustratorSlice = createSlice({
     },
     openDocument(
       state,
-      action: PayloadAction<{ title?: string; art?: Partial<AiArt> } | undefined>,
+      action: PayloadAction<
+        { title?: string; art?: Partial<AiArt>; blank?: boolean } | undefined
+      >,
     ) {
       if (state.docs.length >= MAX_DOCS) return;
       const count = state.docs.length + 1;
-      const art = { ...AI_INITIAL, ...(action.payload?.art ?? {}) };
+      const blank = Boolean(action.payload?.blank);
+      const art = blank
+        ? {
+            ...AI_INITIAL,
+            text: "",
+            tagline: "",
+            showIcon: false,
+            showText: true,
+            icon: "mark",
+            objectOffset: { x: 0, y: 0 },
+            ...(action.payload?.art ?? {}),
+          }
+        : { ...AI_INITIAL, ...(action.payload?.art ?? {}) };
       const doc = makeDoc({
-        title: action.payload?.title ?? `Logo-${count}`,
+        title: action.payload?.title ?? (blank ? `Untitled-${count}` : `Logo-${count}`),
         present: art,
       });
       state.docs.forEach((d) => {

@@ -20,11 +20,11 @@ const tabCopy: Record<DemoTab, string> = {
   premiere: "Play stock footage, scrub timeline, download a frame",
 };
 
-/** Top + doc tabs + sub bars + canvas padding (+ service dock when not expanded) */
+/** Top + doc tabs + sub bars + pads + collapsible service dock */
 function editorChrome(expanded: boolean) {
+  // Service dock stays visible (Contact always on); collapsed strip ~48px
   if (expanded) {
-    // dock hidden — topbar + document tabs + subbar + pads
-    return window.innerWidth < 768 ? 204 : 212;
+    return window.innerWidth < 768 ? 248 : 260;
   }
   return window.innerWidth < 768 ? 284 : 304;
 }

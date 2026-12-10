@@ -110,6 +110,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     title: string;
     stockId: string;
     minimized: boolean;
+    blank?: boolean;
   };
   const [docs, setDocs] = useState<PsDocTab[]>([
     { id: "ps-team", title: "Team.jpg", stockId: "team", minimized: false },
@@ -549,7 +550,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
   );
 
   const loadFromSrc = (src: string, stockId?: string, opts?: { skipHistory?: boolean }) => {
-    if (!opts?.skipHistory && sourceRef.current) pushHistory();
+    if (!opts?.skipHistory && (sourceRef.current || hasImage)) pushHistory();
     const img = new Image();
     const apply = () => {
       sourceRef.current = img;
@@ -557,10 +558,25 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setCropped(false);
       setBgRemoved(false);
       if (stockId) setActiveStock(stockId);
+      // Mark active tab as filled (not blank)
+      setDocs((prev) =>
+        prev.map((d) =>
+          d.id === activeDocId
+            ? {
+                ...d,
+                blank: false,
+                stockId: stockId || d.stockId,
+                title: stockId
+                  ? `${stockPhotos.find((p) => p.id === stockId)?.label ?? "Image"}.jpg`
+                  : d.title,
+              }
+            : d,
+        ),
+      );
       initImageView(img);
       setTool("move");
       setHint(
-        "Fitted & centered · Space+drag move · Ctrl+wheel zoom in · Alt+wheel zoom out",
+        "Fitted & centered · Move / Crop / Pan ready · Ctrl zoom · Alt out",
       );
     };
     img.onload = apply;
@@ -909,20 +925,22 @@ export default function PhotoshopDemo({ switcher }: Props) {
     setTool(id);
     const img = sourceRef.current;
     // Auto crop only when Crop tool is selected — never leave crop “always on”
-    if (id === "crop" && img && !cropped) {
-      const ratio = CROP_PRESETS.crop ?? 0.72;
-      setCrop(makeAutoCrop(img, ratio));
-      setHint("Crop selected · auto frame · drag handles to adjust");
+    if (id === "crop") {
+      if (img && !cropped) {
+        const ratio = CROP_PRESETS.crop ?? 0.72;
+        setCrop(makeAutoCrop(img, ratio));
+      }
+      setHint("Crop ✓ · drag handles · Apply crop when ready");
     } else if (id === "move") {
-      setHint(
-        "Move · drag image · Space+drag while editor visible locks scroll",
-      );
+      setHint("Move ✓ · drag to reposition image");
     } else if (id === "pan") {
-      setHint("Pan · drag pasteboard view (Space also pans)");
+      setHint("Pan ✓ · drag canvas view (Space also pans)");
     } else if (id === "zoom") {
-      setHint("Zoom · Ctrl+wheel/click in · Alt+wheel/click out");
+      setHint("Zoom ✓ · click/wheel in · Alt = zoom out");
+    } else if (id === "brush" || id === "eraser") {
+      setHint(`${id} · demo mode · use Move / Pan / Crop for edits`);
     } else {
-      setHint(`${id} selected · Ctrl zoom in · Alt zoom out`);
+      setHint(`${id} · Ctrl zoom in · Alt zoom out`);
     }
   };
 
@@ -970,22 +988,72 @@ export default function PhotoshopDemo({ switcher }: Props) {
     if (photo) loadFromSrc(photo.src, photo.id);
   };
 
+  const openBlankCanvas = useCallback(() => {
+    if (sourceRef.current) pushHistory();
+    sourceRef.current = null;
+    setHasImage(false);
+    setActiveStock("");
+    setCrop(null);
+    setCropped(false);
+    setBgRemoved(false);
+    setBrightness(0);
+    setContrast(0);
+    setPaletteId("original");
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setTool("move");
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const w = 640;
+      const h = 480;
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        const tile = 16;
+        for (let y = 0; y < h; y += tile) {
+          for (let x = 0; x < w; x += tile) {
+            ctx.fillStyle =
+              (x / tile + y / tile) % 2 === 0 ? "#0a1520" : "#0d1a28";
+            ctx.fillRect(x, y, tile, tile);
+          }
+        }
+        ctx.fillStyle = "rgba(49,168,255,0.55)";
+        ctx.font = "14px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Blank document — Upload or pick a stock image", w / 2, h / 2);
+      }
+    }
+    setHint("Blank · Upload image or click a stock thumbnail to edit");
+  }, [pushHistory]);
+
   const openNewDoc = () => {
     if (docs.length >= 6) return;
-    const photo = stockPhotos[docs.length % stockPhotos.length];
     const id = `ps-new-${Date.now()}`;
+    const title = `Untitled-${docs.length + 1}.psd`;
     setDocs((prev) => [
-      ...prev,
+      ...prev.map((d) => ({ ...d, minimized: false })),
       {
         id,
-        title: `Untitled-${prev.length + 1}.psd`,
-        stockId: photo.id,
+        title,
+        stockId: "",
         minimized: false,
+        blank: true,
       },
     ]);
     setActiveDocId(id);
-    loadFromSrc(photo.src, photo.id);
+    openBlankCanvas();
   };
+
+  const resetAdjustments = useCallback(() => {
+    if (brightness !== 0 || contrast !== 0 || paletteId !== "original") {
+      pushHistory();
+    }
+    setBrightness(0);
+    setContrast(0);
+    setPaletteId("original");
+    setHint("Reset · Original palette · brightness & contrast 0");
+  }, [brightness, contrast, paletteId, pushHistory]);
 
   const actualPercent = Math.round(zoom * fitScaleRef.current * 100);
 
@@ -1081,8 +1149,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
             ),
           );
           setActiveDocId(id);
+          if (doc.blank || !doc.stockId) {
+            openBlankCanvas();
+            return;
+          }
           const photo = stockPhotos.find((p) => p.id === doc.stockId);
-          if (photo) loadFromSrc(photo.src, photo.id);
+          if (photo) loadFromSrc(photo.src, photo.id, { skipHistory: true });
         }}
         onClose={(id) => {
           if (docs.length <= 1) return;
@@ -1091,8 +1163,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
           if (activeDocId === id) {
             const fallback = next.find((d) => !d.minimized) ?? next[0];
             setActiveDocId(fallback.id);
+            if (fallback.blank || !fallback.stockId) {
+              openBlankCanvas();
+              return;
+            }
             const photo = stockPhotos.find((p) => p.id === fallback.stockId);
-            if (photo) loadFromSrc(photo.src, photo.id);
+            if (photo) loadFromSrc(photo.src, photo.id, { skipHistory: true });
           }
         }}
         onMinimize={(id) => {
@@ -1103,8 +1179,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
             const next = docs.find((d) => d.id !== id && !d.minimized);
             if (next) {
               setActiveDocId(next.id);
+              if (next.blank || !next.stockId) {
+                openBlankCanvas();
+                return;
+              }
               const photo = stockPhotos.find((p) => p.id === next.stockId);
-              if (photo) loadFromSrc(photo.src, photo.id);
+              if (photo) loadFromSrc(photo.src, photo.id, { skipHistory: true });
             }
           }
         }}
@@ -1117,11 +1197,15 @@ export default function PhotoshopDemo({ switcher }: Props) {
             ),
           );
           setActiveDocId(id);
+          if (doc.blank || !doc.stockId) {
+            openBlankCanvas();
+            return;
+          }
           const photo = stockPhotos.find((p) => p.id === doc.stockId);
-          if (photo) loadFromSrc(photo.src, photo.id);
+          if (photo) loadFromSrc(photo.src, photo.id, { skipHistory: true });
         }}
         onNew={openNewDoc}
-        newLabel="New file"
+        newLabel="Blank"
       />
 
       <div className="demo-subbar flex items-center border-b border-white/10 px-3 md:px-4">
@@ -1286,18 +1370,24 @@ export default function PhotoshopDemo({ switcher }: Props) {
                 <ul className="mt-3 space-y-2">
                   {photoPalettes.map((palette) => (
                     <li key={palette.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (palette.id !== paletteId) pushHistory();
-                        setPaletteId(palette.id);
-                      }}
-                      className={`w-full border px-3 py-2 text-left ${
-                        paletteId === palette.id
-                          ? "border-[#31a8ff] bg-[#31a8ff]/15"
-                          : "border-white/10"
-                      }`}
-                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (palette.id !== paletteId) pushHistory();
+                          setPaletteId(palette.id);
+                          // Original also clears brightness / contrast
+                          if (palette.id === "original") {
+                            setBrightness(0);
+                            setContrast(0);
+                            setHint("Original · brightness & contrast reset");
+                          }
+                        }}
+                        className={`w-full border px-3 py-2 text-left ${
+                          paletteId === palette.id
+                            ? "border-[#31a8ff] bg-[#31a8ff]/15"
+                            : "border-white/10"
+                        }`}
+                      >
                         <span className="block text-sm">{palette.name}</span>
                         <span className="mt-1.5 flex gap-1">
                           {palette.swatches.map((c) => (
@@ -1312,6 +1402,19 @@ export default function PhotoshopDemo({ switcher }: Props) {
                     </li>
                   ))}
                 </ul>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
+                  Adjust
+                </p>
+                <button
+                  type="button"
+                  onClick={resetAdjustments}
+                  className="border border-white/15 px-2 py-1 text-[10px] uppercase tracking-wider text-white/60 hover:border-[#31a8ff]/50 hover:text-[#31a8ff]"
+                >
+                  Reset
+                </button>
               </div>
               <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
                 Brightness {brightness}
@@ -1337,6 +1440,26 @@ export default function PhotoshopDemo({ switcher }: Props) {
                   className="mt-2 w-full accent-[#31a8ff]"
                 />
               </label>
+
+              <div className="border border-white/10 bg-black/25 px-3 py-2">
+                <p className="text-[10px] uppercase tracking-[0.18em] text-[#31a8ff]/70">
+                  Tools check
+                </p>
+                <ul className="mt-2 space-y-1 text-[11px] text-white/60">
+                  <li className={tool === "move" ? "text-[#31a8ff]" : ""}>
+                    Move · drag image {tool === "move" ? "●" : "○"}
+                  </li>
+                  <li className={tool === "crop" ? "text-[#31a8ff]" : ""}>
+                    Crop · handles + Apply {tool === "crop" ? "●" : "○"}
+                  </li>
+                  <li className={tool === "pan" ? "text-[#31a8ff]" : ""}>
+                    Pan · drag view / Space {tool === "pan" ? "●" : "○"}
+                  </li>
+                  <li className={tool === "zoom" ? "text-[#31a8ff]" : ""}>
+                    Zoom · Alt = out {tool === "zoom" ? "●" : "○"}
+                  </li>
+                </ul>
+              </div>
             </aside>
           </div>
         </div>
