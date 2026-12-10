@@ -118,7 +118,7 @@ export default function Hero() {
             data-hero-hint
             className="mt-10 text-xs uppercase tracking-[0.22em] text-(--fg-muted)"
           >
-            Click background orbs · scroll to edit stock media
+            Drag bubbles to throw · double-tap to burst · scroll for demos
           </p>
         </div>
       </div>
