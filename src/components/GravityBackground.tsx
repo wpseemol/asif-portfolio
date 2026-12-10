@@ -215,7 +215,7 @@ export default function GravityBackground() {
     <div
       ref={mountRef}
       aria-hidden
-      className="pointer-events-auto absolute inset-0 z-0 overflow-hidden"
+      className="pointer-events-auto absolute inset-0 z-[2] overflow-hidden"
       style={{ cursor: "crosshair" }}
     />
   );

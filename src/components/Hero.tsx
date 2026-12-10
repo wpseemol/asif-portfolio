@@ -19,15 +19,16 @@ export default function Hero() {
 
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
-      tl.from("[data-hero-brand]", { y: 40, opacity: 0, duration: 1 })
+      tl.from("[data-hero-portrait]", {
+        scale: 1.06,
+        opacity: 0,
+        duration: 1.4,
+        ease: "power2.out",
+      })
+        .from("[data-hero-brand]", { y: 44, opacity: 0, duration: 1 }, 0.25)
         .from("[data-hero-line]", { y: 28, opacity: 0, duration: 0.8 }, "-=0.55")
         .from("[data-hero-sub]", { y: 20, opacity: 0, duration: 0.7 }, "-=0.45")
         .from("[data-hero-cta]", { y: 16, opacity: 0, duration: 0.6 }, "-=0.4")
-        .from(
-          "[data-hero-portrait]",
-          { scale: 1.08, opacity: 0, duration: 1.2, ease: "power2.out" },
-          0.15,
-        )
         .from("[data-hero-hint]", { opacity: 0, duration: 0.8 }, "-=0.3");
     }, root);
 
@@ -40,19 +41,37 @@ export default function Hero() {
       ref={rootRef}
       className="relative min-h-[100svh] overflow-hidden bg-[var(--ink)]"
     >
+      {/* Full-bleed portrait plane */}
+      <div
+        data-hero-portrait
+        className="pointer-events-none absolute inset-0 z-0"
+      >
+        <Image
+          src="/images/asif-portrait.jpg"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover object-[center_18%] opacity-90 md:object-[68%_20%] md:opacity-100"
+        />
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-gradient-to-r from-[var(--ink)] via-[var(--ink)]/88 to-[var(--ink)]/35 md:via-[var(--ink)]/75 md:to-transparent"
+        />
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-gradient-to-t from-[var(--ink)] via-transparent to-[var(--ink)]/40"
+        />
+      </div>
+
       <GravityBackground />
 
-      {/* Atmosphere layers */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(ellipse_at_70%_40%,rgba(61,107,88,0.28),transparent_55%),radial-gradient(ellipse_at_20%_80%,rgba(43,53,68,0.9),transparent_50%)]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 z-[1] opacity-40 [background-image:radial-gradient(rgba(232,228,220,0.12)_1px,transparent_1px)] [background-size:28px_28px]"
+        className="pointer-events-none absolute inset-0 z-[1] opacity-30 [background-image:radial-gradient(rgba(232,228,220,0.14)_1px,transparent_1px)] [background-size:26px_26px] md:opacity-25"
       />
 
-      <div className="pointer-events-none relative z-10 mx-auto grid min-h-[100svh] max-w-6xl grid-cols-1 items-end gap-8 px-6 pb-16 pt-28 md:grid-cols-[1.05fr_0.95fr] md:items-center md:px-8 md:pb-20 md:pt-24">
+      <div className="pointer-events-none relative z-10 mx-auto flex min-h-[100svh] max-w-6xl flex-col justify-end px-6 pb-16 pt-28 md:justify-center md:px-8 md:pb-24 md:pt-24">
         <div className="max-w-xl">
           <p
             data-hero-brand
@@ -75,7 +94,10 @@ export default function Hero() {
             Visual identity, edits, and stories built for companies that want to
             stand out.
           </p>
-          <div data-hero-cta className="pointer-events-auto mt-8 flex flex-wrap gap-3">
+          <div
+            data-hero-cta
+            className="pointer-events-auto mt-8 flex flex-wrap gap-3"
+          >
             <a
               href="#contact"
               className="inline-flex items-center bg-[var(--sage)] px-6 py-3 text-sm font-medium tracking-wide text-[var(--cream)] transition-colors hover:bg-[var(--sage-bright)]"
@@ -96,42 +118,16 @@ export default function Hero() {
             Click the background — orbs fall & bounce
           </p>
         </div>
+      </div>
 
-        <div
-          data-hero-portrait
-          className="pointer-events-none relative mx-auto w-full max-w-md md:max-w-none"
-        >
-          <div
-            aria-hidden
-            className="absolute -inset-6 rounded-full bg-[radial-gradient(circle,rgba(90,143,120,0.35)_0%,transparent_68%)] blur-2xl md:-inset-10"
-          />
-          <div className="relative aspect-[773/1024] w-full overflow-hidden">
-            <Image
-              src="/images/asif-portrait.jpg"
-              alt="Asif Iqbol Suzon"
-              fill
-              priority
-              sizes="(max-width: 768px) 90vw, 42vw"
-              className="object-cover object-top"
-            />
-            <div
-              aria-hidden
-              className="absolute inset-0 bg-gradient-to-t from-[var(--ink)] via-transparent to-transparent opacity-50 md:opacity-30"
-            />
-          </div>
-          {/* Dot grid accent from portrait language */}
-          <div
-            aria-hidden
-            className="absolute -right-2 -top-2 grid grid-cols-4 gap-1.5 opacity-70 md:-right-4 md:-top-4 md:grid-cols-5"
-          >
-            {Array.from({ length: 20 }).map((_, i) => (
-              <span
-                key={i}
-                className="size-1 rounded-full bg-[var(--cream)]/70"
-              />
-            ))}
-          </div>
-        </div>
+      {/* Dot grid accent */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute right-6 top-24 z-10 grid grid-cols-4 gap-1.5 opacity-60 md:right-10 md:top-28 md:grid-cols-5"
+      >
+        {Array.from({ length: 20 }).map((_, i) => (
+          <span key={i} className="size-1 rounded-full bg-[var(--cream)]/80" />
+        ))}
       </div>
     </section>
   );
