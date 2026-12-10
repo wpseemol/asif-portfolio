@@ -345,15 +345,28 @@ a {
   background: #2b2b2b;
 }
 
-/* Transparency shows only on the image/document (blank or after Remove BG) */
+/* Document / Type bg matches the website (dots on --bg); shows through transparent pixels */
 .vip-photoshop .demo-doc-canvas {
-  background-color: #ffffff;
-  background-image: repeating-conic-gradient(
-    #c8c8c8 0% 25%,
-    #ffffff 0% 50%
-  );
-  background-size: 16px 16px;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 26px 26px;
   background-position: 0 0;
+}
+
+.demo-cursor-crop-nwse {
+  cursor: nwse-resize !important;
+}
+.demo-cursor-crop-nesw {
+  cursor: nesw-resize !important;
+}
+.demo-cursor-crop-ns {
+  cursor: ns-resize !important;
+}
+.demo-cursor-crop-ew {
+  cursor: ew-resize !important;
+}
+.demo-cursor-crop-move {
+  cursor: move !important;
 }
 
 @keyframes demo-service-ad-from-right {

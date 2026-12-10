@@ -96,6 +96,102 @@ const CROP_SIZE_PRESETS = [
   { id: "signature", label: "Sign 300×80", w: 300, h: 80 },
 ] as const;
 
+type CropHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+
+type DownloadFormat = "jpg" | "jpeg" | "png";
+
+const HANDLE_CURSOR: Record<CropHandle, string> = {
+  nw: "demo-cursor-crop-nwse",
+  se: "demo-cursor-crop-nwse",
+  ne: "demo-cursor-crop-nesw",
+  sw: "demo-cursor-crop-nesw",
+  n: "demo-cursor-crop-ns",
+  s: "demo-cursor-crop-ns",
+  e: "demo-cursor-crop-ew",
+  w: "demo-cursor-crop-ew",
+};
+
+function hitTestCropHandle(
+  crop: CropRect,
+  x: number,
+  y: number,
+  pad: number,
+): CropHandle | null {
+  const { x: cx, y: cy, w, h } = crop;
+  const pts: { id: CropHandle; hx: number; hy: number }[] = [
+    { id: "nw", hx: cx, hy: cy },
+    { id: "n", hx: cx + w / 2, hy: cy },
+    { id: "ne", hx: cx + w, hy: cy },
+    { id: "e", hx: cx + w, hy: cy + h / 2 },
+    { id: "se", hx: cx + w, hy: cy + h },
+    { id: "s", hx: cx + w / 2, hy: cy + h },
+    { id: "sw", hx: cx, hy: cy + h },
+    { id: "w", hx: cx, hy: cy + h / 2 },
+  ];
+  let best: CropHandle | null = null;
+  let bestDist = pad;
+  for (const p of pts) {
+    const d = Math.hypot(x - p.hx, y - p.hy);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = p.id;
+    }
+  }
+  return best;
+}
+
+function resizeCropFromHandle(
+  origin: CropRect,
+  handle: CropHandle,
+  x: number,
+  y: number,
+  canvasW: number,
+  canvasH: number,
+  lockAspect: number | null,
+): CropRect {
+  let left = origin.x;
+  let top = origin.y;
+  let right = origin.x + origin.w;
+  let bottom = origin.y + origin.h;
+
+  if (handle.includes("w")) left = x;
+  if (handle.includes("e")) right = x;
+  if (handle.includes("n")) top = y;
+  if (handle.includes("s")) bottom = y;
+
+  if (right < left) [left, right] = [right, left];
+  if (bottom < top) [top, bottom] = [bottom, top];
+
+  let w = Math.max(16, right - left);
+  let h = Math.max(16, bottom - top);
+
+  if (lockAspect != null && lockAspect > 0) {
+    const fromCorner = handle.length === 2;
+    const fromHorizontal = handle === "e" || handle === "w";
+    if (fromHorizontal || (fromCorner && w / h > lockAspect)) {
+      h = w / lockAspect;
+      if (handle.includes("n")) top = bottom - h;
+      else top = origin.y;
+    } else {
+      w = h * lockAspect;
+      if (handle.includes("w")) left = right - w;
+      else left = origin.x;
+    }
+  }
+
+  left = Math.max(0, Math.min(left, canvasW - 16));
+  top = Math.max(0, Math.min(top, canvasH - 16));
+  w = Math.min(w, canvasW - left);
+  h = Math.min(h, canvasH - top);
+
+  return {
+    x: Math.round(left),
+    y: Math.round(top),
+    w: Math.max(16, Math.round(w)),
+    h: Math.max(16, Math.round(h)),
+  };
+}
+
 type Props = {
   switcher?: { tab: DemoTab; onChange: (id: DemoTab) => void };
 };
@@ -114,13 +210,14 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const docSeqRef = useRef(1);
   const drawRef = useRef<() => void>(() => {});
   const dragRef = useRef<{
-    mode: "move" | "draw" | "pan" | "text" | "paint" | null;
+    mode: "move" | "draw" | "pan" | "text" | "paint" | "resize" | null;
     startX: number;
     startY: number;
     origin: CropRect;
     panOrigin: { x: number; y: number };
     textOrigin?: { x: number; y: number };
     lastPaint?: { x: number; y: number };
+    handle?: CropHandle;
   }>({
     mode: null,
     startX: 0,
@@ -163,6 +260,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const [cropFixedH, setCropFixedH] = useState(300);
   const cropSystemRef = useRef<CropSystem>("free");
   const cropFixedRef = useRef({ w: 300, h: 300 });
+  const [cropHoverHandle, setCropHoverHandle] = useState<CropHandle | null>(
+    null,
+  );
+  const [downloadFormat, setDownloadFormat] = useState<DownloadFormat>("jpg");
+  const [downloadQuality, setDownloadQuality] = useState(92);
+  const [downloadScale, setDownloadScale] = useState(100);
   /** True after paint / bake so undo storage embeds pixels, not only stock id */
   const [rasterDirty, setRasterDirty] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
@@ -726,8 +829,11 @@ export default function PhotoshopDemo({ switcher }: Props) {
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = Math.max(1, 1.5 / zoomRef.current);
       ctx.strokeRect(crop.x + 0.5, crop.y + 0.5, crop.w - 1, crop.h - 1);
+      // Large handles so Fixed Size / Free crop is easy with the mouse
+      const handle = Math.max(10, 14 / zoomRef.current);
       ctx.fillStyle = "#ffffff";
-      const handle = Math.max(4, 7 / zoomRef.current);
+      ctx.strokeStyle = "#31a8ff";
+      ctx.lineWidth = Math.max(1, 1.25 / zoomRef.current);
       const handles: [number, number][] = [
         [crop.x, crop.y],
         [crop.x + crop.w / 2, crop.y],
@@ -740,6 +846,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       ];
       for (const [hx, hy] of handles) {
         ctx.fillRect(hx - handle / 2, hy - handle / 2, handle, handle);
+        ctx.strokeRect(hx - handle / 2, hy - handle / 2, handle, handle);
       }
 
       // Live size readout (image pixels)
@@ -1320,12 +1427,29 @@ export default function PhotoshopDemo({ switcher }: Props) {
 
     pushHistory();
     const { x, y } = pointerPos(e);
+    const handlePad = Math.max(18, 22 / zoomRef.current);
+    const handle = hitTestCropHandle(activeCrop, x, y, handlePad);
+    if (handle) {
+      dragRef.current = {
+        mode: "resize",
+        startX: x,
+        startY: y,
+        origin: { ...activeCrop },
+        panOrigin: { ...panRef.current },
+        handle,
+      };
+      viewport.setPointerCapture(e.pointerId);
+      setHint("Resize crop · drag handles · Fixed Size updates W×H");
+      return;
+    }
+
     const inside =
       x >= activeCrop.x &&
       x <= activeCrop.x + activeCrop.w &&
       y >= activeCrop.y &&
       y <= activeCrop.y + activeCrop.h;
-    // Fixed Size: move frame only (size locked to W×H)
+
+    // Fixed Size: click inside to move; outside still moves (easy placement)
     const mode =
       cropSystemRef.current === "fixed-size"
         ? "move"
@@ -1344,6 +1468,17 @@ export default function PhotoshopDemo({ switcher }: Props) {
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
+    const canvas = canvasRef.current;
+
+    // Hover cursor for crop handles (even when Fixed Size)
+    if (!drag.mode && tool === "crop" && crop && !cropped && canvas) {
+      const { x, y } = pointerPos(e);
+      const pad = Math.max(18, 22 / zoomRef.current);
+      const handle = hitTestCropHandle(crop, x, y, pad);
+      setCropHoverHandle(handle);
+      return;
+    }
+
     if (!drag.mode) return;
 
     if (drag.mode === "pan") {
@@ -1354,7 +1489,6 @@ export default function PhotoshopDemo({ switcher }: Props) {
       return;
     }
 
-    const canvas = canvasRef.current;
     if (!canvas) return;
     const { x, y } = pointerPos(e);
 
@@ -1371,6 +1505,42 @@ export default function PhotoshopDemo({ switcher }: Props) {
       const last = drag.lastPaint ?? { x: drag.startX, y: drag.startY };
       strokePaint(x, y, last);
       drag.lastPaint = { x, y };
+      return;
+    }
+
+    if (drag.mode === "resize" && drag.handle) {
+      const img = sourceRef.current;
+      const system = cropSystemRef.current;
+      const aspect =
+        system === "free"
+          ? null
+          : img
+            ? getCropAspect(
+                img,
+                system,
+                cropFixedRef.current.w,
+                cropFixedRef.current.h,
+              )
+            : cropFixedRef.current.w / Math.max(1, cropFixedRef.current.h);
+      const next = resizeCropFromHandle(
+        drag.origin,
+        drag.handle,
+        x,
+        y,
+        canvas.width,
+        canvas.height,
+        aspect,
+      );
+      setCrop(next);
+      // Keep Fixed Size W×H in sync with mouse resize (image pixels)
+      if (system === "fixed-size" || system === "fixed-ratio") {
+        const fit = fitScaleRef.current || 1;
+        const iw = Math.max(1, Math.round(next.w / fit));
+        const ih = Math.max(1, Math.round(next.h / fit));
+        setCropFixedW(iw);
+        setCropFixedH(ih);
+        cropFixedRef.current = { w: iw, h: ih };
+      }
       return;
     }
 
@@ -1430,6 +1600,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     const mode = dragRef.current.mode;
     dragRef.current.mode = null;
     dragRef.current.lastPaint = undefined;
+    dragRef.current.handle = undefined;
     if (mode === "paint") {
       bakePaintLayer(() => {
         const snap = captureSnap();
@@ -1438,7 +1609,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
       return;
     }
     // Commit crop / move into undo + storage when gesture ends
-    if (mode === "draw" || mode === "move" || mode === "pan") {
+    if (
+      mode === "draw" ||
+      mode === "move" ||
+      mode === "pan" ||
+      mode === "resize"
+    ) {
       const snap = captureSnap();
       if (snap) persistHistory(snap, historyRef.current);
     }
@@ -1479,17 +1655,52 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const downloadEdit = () => {
     const img = sourceRef.current;
     if (!img) return;
+    const scale = Math.max(0.25, Math.min(2, downloadScale / 100));
+    const outW = Math.max(1, Math.round(img.naturalWidth * scale));
+    const outH = Math.max(1, Math.round(img.naturalHeight * scale));
     const out = document.createElement("canvas");
-    out.width = img.naturalWidth;
-    out.height = img.naturalHeight;
+    out.width = outW;
+    out.height = outH;
     const ctx = out.getContext("2d");
     if (!ctx) return;
-    paintBase(ctx, out.width, out.height);
-    downloadDataUrl(
-      out.toDataURL(bgRemoved ? "image/png" : "image/jpeg", 0.92),
-      bgRemoved ? "asif-photoshop-edit.png" : "asif-photoshop-edit.jpg",
+
+    const mime =
+      downloadFormat === "png" ? "image/png" : "image/jpeg";
+    // JPEG has no alpha — fill with site background so transparent edits look clean
+    if (mime === "image/jpeg") {
+      const siteBg =
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--bg")
+          .trim() || "#1e2733";
+      ctx.fillStyle = siteBg;
+      ctx.fillRect(0, 0, outW, outH);
+    } else {
+      ctx.clearRect(0, 0, outW, outH);
+    }
+
+    // Paint at natural size onto a temp canvas, then scale for quality control
+    const temp = document.createElement("canvas");
+    temp.width = img.naturalWidth;
+    temp.height = img.naturalHeight;
+    const tctx = temp.getContext("2d");
+    if (!tctx) return;
+    paintBase(tctx, temp.width, temp.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(temp, 0, 0, outW, outH);
+
+    const quality = Math.max(0.4, Math.min(1, downloadQuality / 100));
+    const dataUrl =
+      mime === "image/png"
+        ? out.toDataURL("image/png")
+        : out.toDataURL("image/jpeg", quality);
+    const ext = downloadFormat === "png" ? "png" : downloadFormat;
+    downloadDataUrl(dataUrl, `asif-photoshop-edit.${ext}`);
+    setHint(
+      `Downloaded ${outW}×${outH} · ${ext.toUpperCase()}${
+        mime === "image/jpeg" ? ` · quality ${downloadQuality}%` : ""
+      }`,
     );
-    setHint("Downloaded — this is the kind of edit I ship for brands");
   };
 
   const removeBg = () => {
@@ -1598,7 +1809,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
         setCropped(false);
         setCrop(makeCropFromSystem(img));
       }
-      setHint("Crop ✓ · Free / Ratio / Fixed Size on the right · Apply when ready");
+      setHint(
+        "Crop ✓ · drag handles to resize · Fixed Size updates W×H · Apply when ready",
+      );
     } else if (id === "move") {
       setHint("Move ✓ · drag to reposition · options on the right");
     } else if (id === "pan") {
@@ -1636,6 +1849,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
         ? "demo-cursor-zoom-out"
         : "demo-cursor-zoom-in"
       : "";
+  const cropResizeCursor =
+    tool === "crop" && !cropped && cropHoverHandle
+      ? HANDLE_CURSOR[cropHoverHandle]
+      : tool === "crop" && !cropped && crop
+        ? "demo-cursor-crop-move"
+        : "";
   const cursorClass = panMode
     ? "cursor-grab"
     : moveMode
@@ -1646,9 +1865,11 @@ export default function PhotoshopDemo({ switcher }: Props) {
           ? "cursor-text"
           : tool === "brush" || tool === "eraser" || tool === "eyedropper"
             ? "cursor-crosshair"
-            : tool === "crop" && !cropped
-              ? "cursor-crosshair"
-              : "cursor-default";
+            : cropResizeCursor
+              ? cropResizeCursor
+              : tool === "crop" && !cropped
+                ? "cursor-crosshair"
+                : "cursor-default";
 
   const toolTitle =
     (
@@ -2492,8 +2713,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
                       </div>
 
                       <p className="text-[10px] text-white/45">
-                        Drag frame · Fixed Size locks W×H · Apply crop in the top
-                        bar
+                        Drag blue handles to resize · move inside the frame ·
+                        Fixed Size updates W×H from the mouse
                       </p>
                     </div>
                   ) : null}
@@ -2716,6 +2937,77 @@ export default function PhotoshopDemo({ switcher }: Props) {
                           className="mt-2 w-full accent-[#31a8ff]"
                         />
                       </label>
+
+                      <div className="border-t border-white/10 pt-3">
+                        <p className="text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
+                          Download
+                        </p>
+                        <p className="mt-1 text-[10px] text-white/45">
+                          Format · size · quality
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {(["jpg", "jpeg", "png"] as const).map((fmt) => (
+                            <button
+                              key={fmt}
+                              type="button"
+                              onClick={() => setDownloadFormat(fmt)}
+                              className={`px-2 py-1.5 text-[10px] uppercase tracking-wide ${
+                                downloadFormat === fmt
+                                  ? "bg-[#31a8ff] text-[#041018]"
+                                  : "border border-white/15 text-white/75"
+                              }`}
+                            >
+                              {fmt}
+                            </button>
+                          ))}
+                        </div>
+                        <label className="mt-3 block text-[11px] uppercase tracking-[0.16em] text-white/55">
+                          Size {downloadScale}%
+                          <input
+                            type="range"
+                            min={25}
+                            max={200}
+                            step={5}
+                            value={downloadScale}
+                            onChange={(e) =>
+                              setDownloadScale(Number(e.target.value))
+                            }
+                            className="mt-2 w-full accent-[#31a8ff]"
+                          />
+                          <span className="mt-1 flex justify-between text-[9px] text-white/35">
+                            <span>Reduce</span>
+                            <span>Increase</span>
+                          </span>
+                        </label>
+                        {downloadFormat !== "png" ? (
+                          <label className="mt-3 block text-[11px] uppercase tracking-[0.16em] text-white/55">
+                            Quality {downloadQuality}%
+                            <input
+                              type="range"
+                              min={40}
+                              max={100}
+                              step={1}
+                              value={downloadQuality}
+                              onChange={(e) =>
+                                setDownloadQuality(Number(e.target.value))
+                              }
+                              className="mt-2 w-full accent-[#31a8ff]"
+                            />
+                          </label>
+                        ) : (
+                          <p className="mt-2 text-[10px] text-white/40">
+                            PNG keeps transparency (after Remove BG)
+                          </p>
+                        )}
+                        <button
+                          type="button"
+                          disabled={!hasImage}
+                          onClick={downloadEdit}
+                          className="mt-3 w-full border border-[#31a8ff]/60 bg-[#31a8ff]/15 px-3 py-2 text-[11px] uppercase tracking-wider text-[#31a8ff] disabled:opacity-40"
+                        >
+                          Save {downloadFormat.toUpperCase()}
+                        </button>
+                      </div>
                   </>
                 </div>
               </SoftScrollPanel>
