@@ -78,14 +78,17 @@ html.dark {
 
 html {
   scroll-behavior: smooth;
-  overflow-x: hidden;
+  /* clip avoids the overflow-x:hidden → overflow-y:auto side effect (double scrollbar) */
+  overflow-x: clip;
+  overflow-y: auto;
 }
 
 body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-body), system-ui, sans-serif;
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
   max-width: 100%;
   transition:
     background-color 0.35s ease,

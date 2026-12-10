@@ -78,9 +78,9 @@ const GLASS_AMBER = [0xf0d4a8, 0xe8c89a, 0xd4b07a, 0xf5e0b8];
 
 /** On-screen population stays in this band (random each time, not fixed) */
 const POP_MIN = 15;
-const POP_MAX = 80;
+const POP_MAX = 60;
 /** Instanced capacity — must cover the high end + click bursts */
-const MAX_COUNT = 100;
+const MAX_COUNT = 80;
 const MAX_ICONS = ICON_SRCS.length;
 const MAX_DROPLETS = 96;
 const MAX_BLAST_RINGS = 12;
@@ -92,12 +92,14 @@ const LIFE_MIN_MS = 12000;
 const LIFE_MAX_MS = 28000;
 /** Minimum gap between auto-pops so they don't chain every frame */
 const AUTO_BOOM_COOLDOWN_MS = 1100;
-/** Top fraction of the hero view = gun / shoot zone */
+/** Bottom fraction of the hero view = gun / shoot zone (where bubbles rest) */
 const GUN_ZONE_RATIO = 0.2;
+/** Keep this much of the top clearer for brand text */
+const TOP_CLEAR_RATIO = 0.18;
 const SHOT_COOLDOWN_MS = 160;
 const MAX_BULLETS = 8;
-/** Canvas extends below hero so a few bubbles can settle under it */
-const CANVAS_VH = 145;
+/** Match hero height so the canvas cannot create a second page scroll */
+const CANVAS_VH = 100;
 const INTRO_STAGGER_MS = 55;
 const FALL_THROUGH_MIN = 1;
 const FALL_THROUGH_MAX = 10;
@@ -117,6 +119,21 @@ function rollPierceCount() {
   if (r < 0.42) return 2;
   if (r < 0.68) return 4;
   return 1 + Math.floor(Math.random() * 7);
+}
+
+/**
+ * After a gun shot destroys N bubbles, create a nearby random count
+ * (e.g. 5 killed → ~3, 4, 8, or 10) so refill feels natural, not 1:1.
+ */
+function rollGunRefillCount(destroyed: number) {
+  if (destroyed <= 0) return 0;
+  const r = Math.random();
+  if (r < 0.18) return Math.max(1, destroyed - 2);
+  if (r < 0.36) return Math.max(1, destroyed - 1);
+  if (r < 0.52) return destroyed;
+  if (r < 0.68) return destroyed + 1;
+  if (r < 0.82) return Math.min(12, destroyed + 2);
+  return [3, 4, 8, 10][Math.floor(Math.random() * 4)];
 }
 
 function randomRadius() {
@@ -340,10 +357,12 @@ export default function GravityBackground() {
       let frame = 0;
       let lastAutoBoomAt = 0;
       let lastShotAt = 0;
+      let gunRefillQueued = 0;
+      let lastGunRefillAt = 0;
       let iconCount = 0;
-      // Random target in 15–80; re-rolls over time so it isn't always the same
+      // Random target in 15–60; re-rolls over time so it isn't always the same
       let populationTarget = prefersReduced
-        ? Math.min(28, randomPopCount())
+        ? Math.min(24, randomPopCount())
         : randomPopCount();
       let pointerWX = 0;
       let pointerWY = 0;
@@ -369,9 +388,10 @@ export default function GravityBackground() {
       const inGunZone = (clientY: number) => {
         const rect = mount.getBoundingClientRect();
         const heroH = heroPixelHeight();
-        if (clientY > rect.top + heroH) return false;
+        if (clientY < rect.top || clientY > rect.top + heroH) return false;
         const ny = (clientY - rect.top) / Math.max(1, heroH);
-        return ny <= GUN_ZONE_RATIO;
+        // Bottom 20% of the hero — shoot where the bubbles are
+        return ny >= 1 - GUN_ZONE_RATIO;
       };
 
       const resize = () => {
@@ -393,22 +413,15 @@ export default function GravityBackground() {
         return { left: -aspect, right: aspect, top: 1, bottom: -1 };
       };
 
-      /** World Y just under the top 20% gun strip (of the hero, not full canvas) */
-      const gunZoneFloorY = () => {
+      /** World Y under the top brand strip — bubbles should not park over the name */
+      const brandClearY = () => {
         const bounds = worldBounds();
         const heroRatio = heroPixelHeight() / Math.max(1, mount.clientHeight);
         return (
           bounds.top -
-          (bounds.top - bounds.bottom) * heroRatio * GUN_ZONE_RATIO -
+          (bounds.top - bounds.bottom) * heroRatio * TOP_CLEAR_RATIO -
           0.02
         );
-      };
-
-      /** World Y at the bottom of the hero (100svh within the tall canvas) */
-      const heroFloorY = () => {
-        const bounds = worldBounds();
-        const heroRatio = heroPixelHeight() / Math.max(1, mount.clientHeight);
-        return bounds.top - (bounds.top - bounds.bottom) * heroRatio;
       };
 
       let audioCtx: AudioContext | null = null;
@@ -707,7 +720,7 @@ export default function GravityBackground() {
         const bounds = worldBounds();
         const w = bounds.right - bounds.left;
         const h = bounds.top - bounds.bottom;
-        const ceiling = gunZoneFloorY();
+        const ceiling = brandClearY();
         const x =
           opts?.worldX ?? bounds.left + (opts?.nx ?? Math.random()) * w;
         const intro = opts?.intro === true;
@@ -716,14 +729,15 @@ export default function GravityBackground() {
           // Start above the visible top of the site
           y = bounds.top + 0.08 + Math.random() * 0.35;
         } else if (opts?.fromTop) {
-          y = ceiling - 0.02 - Math.random() * 0.1;
+          // Enter just under the gun strip — never park in the top zone
+          y = ceiling - 0.12 - Math.random() * 0.2;
         } else {
           y =
             opts?.worldY ??
-            bounds.bottom + (1 - (opts?.ny ?? Math.random())) * h * 0.8;
+            bounds.bottom + (1 - (opts?.ny ?? Math.random())) * h * 0.75;
         }
-        // Ongoing spawns stay out of the gun strip; intro may pass through it
-        if (!intro && y > ceiling) y = ceiling - Math.random() * 0.05;
+        // Never leave non-intro bubbles sitting over the brand text
+        if (!intro && y > ceiling - 0.1) y = ceiling - 0.1 - Math.random() * 0.15;
         const radius = randomRadius();
         const slot = freeSlots.pop()!;
         fills.count = Math.max(fills.count, slot + 1);
@@ -739,10 +753,12 @@ export default function GravityBackground() {
               ? (Math.random() - 0.5) * 0.01
               : (Math.random() - 0.5) * 0.0015,
           vy: intro
-            ? -0.004 - Math.random() * 0.01
-            : impulse
-              ? 0.002 + Math.random() * 0.006
-              : (Math.random() - 0.5) * 0.001,
+            ? -0.008 - Math.random() * 0.014
+            : opts?.fromTop
+              ? -0.006 - Math.random() * 0.01
+              : impulse
+                ? 0.002 + Math.random() * 0.006
+                : (Math.random() - 0.5) * 0.001,
           radius,
           bounce: 0.08 + Math.random() * 0.06,
           color: pickColor(),
@@ -859,6 +875,11 @@ export default function GravityBackground() {
         });
       };
 
+      /** Queue replacements so shot bubbles rain back in from the top */
+      const queueGunRefill = (destroyed: number) => {
+        gunRefillQueued += rollGunRefillCount(destroyed);
+      };
+
       /**
        * Real gun shout-out from the cursor tip:
        * — aims exactly where the gun hotspot points (right → left)
@@ -892,11 +913,15 @@ export default function GravityBackground() {
         // Nearest to muzzle first (rightmost), matching right→left travel
         alongLine.sort((a, c) => c.x - a.x);
         let hitsLeft = maxHits;
+        let destroyed = 0;
         for (const b of alongLine) {
           if (hitsLeft <= 0) break;
           boom(b);
           hitsLeft -= 1;
+          destroyed += 1;
         }
+        // New bubbles come from the top after a shot (random count near destroyed)
+        queueGunRefill(destroyed);
 
         // Fast tracer streak from the gun tip flying left
         const speed = 0.14;
@@ -1106,7 +1131,7 @@ export default function GravityBackground() {
         const now = performance.now();
         const gunMode = inGunZone(e.clientY);
 
-        // Top 20% of view = gun mode: click fires a piercing bullet
+        // Bottom 20% of hero = gun mode: click fires a piercing bullet at the bubble pile
         if (gunMode) {
           setCursor(CURSOR_GUN);
           fireBullet(x, y);
@@ -1291,25 +1316,49 @@ export default function GravityBackground() {
           if (oldest) {
             boom(oldest);
             lastAutoBoomAt = now;
-            // Occasionally pick a new 15–80 target after a blast
+            // Occasionally pick a new 15–60 target after a blast
             if (Math.random() < 0.35) {
               populationTarget = prefersReduced
-                ? Math.min(28, randomPopCount())
+                ? Math.min(24, randomPopCount())
                 : randomPopCount();
             }
           }
         }
 
-        // When below target (after intro), refill from the top
+        // After gun shots: staggered natural rain from the top
+        if (
+          introDone &&
+          gunRefillQueued > 0 &&
+          freeSlots.length > 0 &&
+          now - lastGunRefillAt >= 70
+        ) {
+          makeRoom(1);
+          spawnBubble({
+            intro: true,
+            nx: 0.08 + Math.random() * 0.84,
+            withIcon:
+              iconTextures.length > 0 &&
+              iconCount < MAX_ICONS &&
+              Math.random() < 0.2,
+          });
+          gunRefillQueued -= 1;
+          lastGunRefillAt = now;
+        }
+
+        // Soft background refill if still under population target
         const living = aliveCount();
-        if (introDone && living < populationTarget && freeSlots.length > 0) {
+        if (
+          introDone &&
+          gunRefillQueued <= 0 &&
+          living < populationTarget &&
+          freeSlots.length > 0
+        ) {
           const deficit = populationTarget - living;
-          const batch = Math.min(deficit, freeSlots.length, deficit > 20 ? 8 : 3);
+          const batch = Math.min(deficit, freeSlots.length, deficit > 12 ? 2 : 1);
           for (let i = 0; i < batch; i++) {
             spawnBubble({
               impulse: true,
               fromTop: true,
-              intro: true,
               nx: 0.08 + Math.random() * 0.84,
               fallThrough:
                 Math.random() < 0.08 &&
@@ -1341,11 +1390,14 @@ export default function GravityBackground() {
               }
             }
             hits.sort((a, c) => c.x - a.x);
+            let tracerKills = 0;
             for (const b of hits) {
               if (bullet.remaining <= 0) break;
               boom(b);
               bullet.remaining -= 1;
+              tracerKills += 1;
             }
+            if (tracerKills > 0) queueGunRefill(tracerKills);
           }
 
           const spent = bullet.remaining <= 0;
@@ -1403,7 +1455,10 @@ export default function GravityBackground() {
             b.scale = Math.min(1, b.scale + 0.035 + (1 - b.scale) * 0.04);
             b.fade = Math.min(1, b.fade + 0.045);
             b.vx += Math.sin(now * 0.002 + b.born) * 0.00015;
-            if (b.scale >= 0.98 && b.fade >= 0.98 && b.y < gunZoneFloorY()) {
+            // Keep falling through the gun strip — never hover up there
+            if (b.vy > -0.006) b.vy = -0.006 - Math.random() * 0.004;
+            const clearTop = brandClearY() - 0.12;
+            if (b.scale >= 0.98 && b.fade >= 0.98 && b.y < clearTop) {
               b.entering = false;
               b.scale = 1;
               b.fade = 1;
@@ -1435,16 +1490,18 @@ export default function GravityBackground() {
           }
 
           // Always pull toward the floor
-          b.vy -= gravity * (b.entering ? 0.75 : 1);
+          b.vy -= gravity * (b.entering ? 1.15 : 1);
           b.vx *= damping;
           b.vy *= damping;
           b.x += b.vx;
           b.y += b.vy;
 
           const r = b.radius * b.scale;
-          // Most bubbles rest on the hero floor; a few fall under and keep at canvas bottom
-          const floorY = b.fallThrough ? bounds.bottom : heroFloorY();
+          // Rest on the hero / canvas floor (canvas is hero-sized to avoid extra scroll)
+          const floorY = bounds.bottom;
           const onFloor = b.y - r <= floorY + 0.001;
+          // Keep brand text clearer — no bubble pile-up over the name
+          const playCeiling = brandClearY() - 0.14 - r;
 
           if (onFloor) {
             b.y = floorY + r;
@@ -1458,13 +1515,9 @@ export default function GravityBackground() {
               b.scale = 1;
               b.fade = 1;
             }
-          } else if (!b.entering) {
-            // Keep settled bubbles out of the top 20% gun strip
-            const ceiling = gunZoneFloorY() - r;
-            if (b.y > ceiling) {
-              b.y = ceiling;
-              b.vy = -Math.abs(b.vy) * b.bounce;
-            }
+          } else if (!b.entering && b.y > playCeiling) {
+            b.y = playCeiling;
+            b.vy = Math.min(b.vy, -0.008);
           }
           if (b.x - r < bounds.left) {
             b.x = bounds.left + r;
@@ -1598,7 +1651,7 @@ export default function GravityBackground() {
       <button
         type="button"
         onClick={() => setSoundOn((v) => !v)}
-        className="pointer-events-auto absolute right-4 top-[22%] z-[3] rounded-md border border-(--fg)/20 bg-(--bg)/70 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-(--fg-muted) backdrop-blur-sm transition hover:border-(--fg)/40 hover:text-(--fg) md:right-8"
+        className="pointer-events-auto absolute bottom-[22%] right-4 z-[3] rounded-md border border-(--fg)/20 bg-(--bg)/70 px-2.5 py-1.5 text-[10px] uppercase tracking-[0.18em] text-(--fg-muted) backdrop-blur-sm transition hover:border-(--fg)/40 hover:text-(--fg) md:right-8"
         aria-pressed={!soundOn}
         aria-label={soundOn ? "Mute gun sound" : "Unmute gun sound"}
         title={soundOn ? "Mute gun sound" : "Unmute gun sound"}

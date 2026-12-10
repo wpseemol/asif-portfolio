@@ -50,13 +50,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${syne.variable} ${manrope.variable} h-full antialiased`}
+      className={`${syne.variable} ${manrope.variable} antialiased`}
       suppressHydrationWarning
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="flex min-h-full flex-col font-[family-name:var(--font-body)]">
+      <body className="flex min-h-dvh flex-col font-[family-name:var(--font-body)]">
         <StoreProvider>
           <ThemeProvider>
             <SiteHeader />
