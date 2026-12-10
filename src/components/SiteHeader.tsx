@@ -71,7 +71,7 @@ export default function SiteHeader() {
           : "bg-transparent"
       }`}
     >
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6 md:h-20 md:px-8">
+      <div className="site-container flex h-16 items-center justify-between md:h-20">
         <Link
           href="/"
           className="font-[family-name:var(--font-display)] text-lg tracking-wide text-[var(--fg)] md:text-xl"

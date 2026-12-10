@@ -16,7 +16,21 @@ export function writeDemoStorage<T>(key: string, value: T) {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify(value));
   } catch {
-    // Quota / private mode — ignore
+    // Quota / private mode — drop heavy payloads and retry once without images
+    try {
+      const slim = JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+      const present = slim.present as Record<string, unknown> | undefined;
+      if (present && "imageDataUrl" in present) present.imageDataUrl = "";
+      const past = slim.past as Record<string, unknown>[] | undefined;
+      if (Array.isArray(past)) {
+        past.forEach((p) => {
+          if (p && "imageDataUrl" in p) p.imageDataUrl = "";
+        });
+      }
+      localStorage.setItem(PREFIX + key, JSON.stringify(slim));
+    } catch {
+      // ignore
+    }
   }
 }
 

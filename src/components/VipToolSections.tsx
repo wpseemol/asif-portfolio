@@ -36,7 +36,7 @@ function ToolVisual({ id }: { id: VipToolId }) {
   if (id === "illustrator") {
     return (
       <div className="relative aspect-[4/3] overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)]">
-        <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(255,154,0,0.15)_1px,transparent_1px),linear-gradient(90deg,rgba(255,154,0,0.15)_1px,transparent_1px)] [background-size:28px_28px]" />
+        <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(94,234,212,0.18)_1px,transparent_1px),linear-gradient(90deg,rgba(94,234,212,0.18)_1px,transparent_1px)] [background-size:28px_28px]" />
         <svg
           className="absolute inset-0 h-full w-full"
           viewBox="0 0 400 300"
@@ -45,18 +45,18 @@ function ToolVisual({ id }: { id: VipToolId }) {
         >
           <path
             d="M70 220 C120 80, 200 80, 250 160 S340 250, 360 120"
-            stroke="#ff9a00"
+            stroke="#5eead4"
             strokeWidth="3"
             strokeLinecap="round"
           />
-          <circle cx="120" cy="120" r="8" fill="#ff9a00" />
-          <circle cx="250" cy="160" r="8" fill="#ff9a00" />
-          <circle cx="340" cy="200" r="8" fill="#ff9a00" />
+          <circle cx="120" cy="120" r="8" fill="#5eead4" />
+          <circle cx="250" cy="160" r="8" fill="#5eead4" />
+          <circle cx="340" cy="200" r="8" fill="#5eead4" />
           <path
             d="M90 70 L150 70 L120 130 Z"
-            stroke="#ffb84d"
+            stroke="#38bdf8"
             strokeWidth="2"
-            fill="rgba(255,154,0,0.12)"
+            fill="rgba(56,189,248,0.12)"
           />
           <rect
             x="260"
@@ -64,12 +64,12 @@ function ToolVisual({ id }: { id: VipToolId }) {
             width="70"
             height="70"
             rx="4"
-            stroke="#ffb84d"
+            stroke="#a5b4fc"
             strokeWidth="2"
-            fill="rgba(255,154,0,0.08)"
+            fill="rgba(165,180,252,0.1)"
           />
         </svg>
-        <p className="absolute bottom-3 left-4 text-[10px] uppercase tracking-[0.25em] text-[#ff9a00]/90">
+        <p className="absolute bottom-3 left-4 text-[10px] uppercase tracking-[0.25em] text-[#5eead4]/90">
           Bezier · Ai
         </p>
       </div>
@@ -194,7 +194,7 @@ export default function VipToolSections() {
       ref={rootRef}
       className="border-t border-[var(--border)] bg-[var(--bg)] py-20 md:py-28"
     >
-      <div className="mx-auto max-w-6xl px-6 md:px-8">
+      <div className="site-container">
         <div data-vip-intro className="max-w-2xl">
           <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
             VIP tool rooms

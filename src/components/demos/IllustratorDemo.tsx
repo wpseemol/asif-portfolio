@@ -31,7 +31,7 @@ const AI_INITIAL: AiSnap = {
   text: "ASIF",
   tagline: "CREATIVE",
   icon: "spark",
-  color: "#ff9a00",
+  color: "#5eead4",
   layout: "badge",
   showIcon: true,
   showText: true,
@@ -39,13 +39,13 @@ const AI_INITIAL: AiSnap = {
 };
 
 const brandColors = [
-  "#ff9a00",
-  "#ff4d00",
-  "#2f5545",
-  "#1e2733",
+  "#5eead4",
+  "#38bdf8",
+  "#67e8f9",
+  "#a5b4fc",
   "#31a8ff",
-  "#9999ff",
-  "#e8e4dc",
+  "#94a3b8",
+  "#e2e8f0",
 ];
 
 function IconGlyph({
@@ -256,7 +256,7 @@ export default function IllustratorDemo({ switcher }: Props) {
       canvas.height = 480;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      ctx.fillStyle = "#1a0500";
+      ctx.fillStyle = "#031820";
       ctx.fillRect(0, 0, 640, 480);
       ctx.drawImage(img, 0, 0, 640, 480);
       downloadDataUrl(canvas.toDataURL("image/png"), "asif-illustrator-logo.png");
@@ -332,13 +332,13 @@ export default function IllustratorDemo({ switcher }: Props) {
 
   return (
     <div className="vip-illustrator overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)] text-white shadow-[0_0_60px_var(--vip-glow)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 md:px-4">
+      <div className="demo-topbar flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 md:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-[#ff9a00]/20 font-[family-name:var(--font-display)] text-sm text-[#ff9a00]">
+          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-[#5eead4]/20 font-[family-name:var(--font-display)] text-sm text-[#5eead4]">
             Ai
           </span>
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-[0.22em] text-[#ff9a00]">
+            <p className="text-xs uppercase tracking-[0.22em] text-[#5eead4]">
               Illustrator demo
             </p>
             <p className="truncate text-sm text-white/70">
@@ -349,7 +349,7 @@ export default function IllustratorDemo({ switcher }: Props) {
             <DemoEditorSwitch
               tab={switcher.tab}
               onChange={switcher.onChange}
-              accent="#ff9a00"
+              accent="#5eead4"
             />
           ) : null}
         </div>
@@ -362,19 +362,46 @@ export default function IllustratorDemo({ switcher }: Props) {
           >
             Undo
           </MagneticButton>
+          <MagneticButton
+            onClick={downloadSvg}
+            variant="fill"
+            className="px-3 py-2 text-xs font-medium tracking-wide"
+          >
+            Download SVG
+          </MagneticButton>
+          <MagneticButton
+            onClick={downloadPng}
+            variant="stroke"
+            className="px-3 py-2 text-xs tracking-wide"
+          >
+            Download PNG
+          </MagneticButton>
+        </div>
+      </div>
+
+      <div className="demo-subbar flex items-center border-b border-white/10 px-3 md:px-4">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
+              Artboard presets
+            </p>
+            <p className="mt-1.5 text-[10px] uppercase tracking-[0.16em] text-white/45">
+              Cool teal palette · Space moves icon · Ctrl / Alt zoom
+            </p>
+          </div>
           <div className="flex items-center gap-1 rounded-sm border border-white/10 bg-black/30 p-1">
             <button
               type="button"
               aria-label="Zoom out"
               onClick={() => zoomByStep(-1)}
-              className="px-2.5 py-1.5 text-sm text-[#ff9a00] hover:bg-[#ff9a00]/15"
+              className="px-2.5 py-1.5 text-sm text-[#5eead4] hover:bg-[#5eead4]/15"
             >
               −
             </button>
             <button
               type="button"
               onClick={fitView}
-              className="min-w-[4rem] px-2 py-1.5 font-mono text-xs text-white/80"
+              className="min-w-[4.5rem] px-2 py-1.5 font-mono text-xs text-white/80 hover:bg-white/5"
               title="Fit & center"
             >
               {zoomPercent}%
@@ -383,7 +410,7 @@ export default function IllustratorDemo({ switcher }: Props) {
               type="button"
               aria-label="Zoom in"
               onClick={() => zoomByStep(1)}
-              className="px-2.5 py-1.5 text-sm text-[#ff9a00] hover:bg-[#ff9a00]/15"
+              className="px-2.5 py-1.5 text-sm text-[#5eead4] hover:bg-[#5eead4]/15"
             >
               +
             </button>
@@ -402,36 +429,22 @@ export default function IllustratorDemo({ switcher }: Props) {
               Center
             </button>
           </div>
-          <MagneticButton
-            onClick={downloadSvg}
-            variant="fill"
-            className="px-3 py-2 text-xs font-medium tracking-wide"
-          >
-            Download SVG
-          </MagneticButton>
-          <MagneticButton
-            onClick={downloadPng}
-            variant="stroke"
-            className="px-3 py-2 text-xs tracking-wide"
-          >
-            Download PNG
-          </MagneticButton>
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="flex min-w-0 flex-1">
+      <div className="demo-main flex min-h-0 flex-1 flex-col xl:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1">
           <DemoToolRail
-            accent="#ff9a00"
+            accent="#5eead4"
             groups={illustratorToolGroups}
             active={tool}
             onSelect={setTool}
           />
-          <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_240px]">
-          <div className="relative bg-[#1a0500] p-2 md:p-3">
+          <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
+          <div className="relative flex min-h-0 flex-col bg-[#031820] p-2 md:p-3">
             <div
               ref={viewportRef}
-              className={`demo-viewport relative h-[var(--demo-h,320px)] min-h-[240px] overflow-hidden border border-white/10 ${
+              className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 ${
                 spaceHeld || tool === "hand" || tool === "select"
                   ? "cursor-grab active:cursor-grabbing"
                   : tool === "zoom"
@@ -445,7 +458,7 @@ export default function IllustratorDemo({ switcher }: Props) {
             >
               <div
                 aria-hidden
-                className="pointer-events-none absolute inset-0 opacity-25 [background-image:linear-gradient(rgba(255,154,0,0.2)_1px,transparent_1px),linear-gradient(90deg,rgba(255,154,0,0.2)_1px,transparent_1px)] [background-size:24px_24px]"
+                className="pointer-events-none absolute inset-0 opacity-25 [background-image:linear-gradient(rgba(94,234,212,0.22)_1px,transparent_1px),linear-gradient(90deg,rgba(94,234,212,0.22)_1px,transparent_1px)] [background-size:24px_24px]"
               />
               <div
                 className="absolute left-1/2 top-1/2 origin-center will-change-transform"
@@ -601,7 +614,7 @@ export default function IllustratorDemo({ switcher }: Props) {
                 </svg>
               </div>
               {spaceHeld ? (
-                <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#ff9a00]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#ff9a00]">
+                <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#5eead4]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#5eead4]">
                   Move icon · Space
                 </span>
               ) : (
@@ -613,25 +626,25 @@ export default function IllustratorDemo({ switcher }: Props) {
           </div>
 
           <aside className="space-y-5 border-t border-white/10 bg-black/35 p-4 lg:border-l lg:border-t-0">
-            <label className="block text-[11px] uppercase tracking-[0.2em] text-[#ff9a00]/80">
+            <label className="block text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
               Brand text
               <input
                 value={text}
                 onChange={(e) => setText(e.target.value.slice(0, 16))}
-                className="mt-2 w-full border border-white/15 bg-transparent px-3 py-2 text-sm outline-none focus:border-[#ff9a00]"
+                className="mt-2 w-full border border-white/15 bg-transparent px-3 py-2 text-sm outline-none focus:border-[#5eead4]"
               />
             </label>
-            <label className="block text-[11px] uppercase tracking-[0.2em] text-[#ff9a00]/80">
+            <label className="block text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
               Tagline
               <input
                 value={tagline}
                 onChange={(e) => setTagline(e.target.value.slice(0, 18))}
-                className="mt-2 w-full border border-white/15 bg-transparent px-3 py-2 text-sm outline-none focus:border-[#ff9a00]"
+                className="mt-2 w-full border border-white/15 bg-transparent px-3 py-2 text-sm outline-none focus:border-[#5eead4]"
               />
             </label>
 
             <div>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-[#ff9a00]/80">
+              <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
                 Stock icons
               </p>
               <div className="mt-2 grid grid-cols-3 gap-2">
@@ -645,7 +658,7 @@ export default function IllustratorDemo({ switcher }: Props) {
                     }}
                     className={`flex flex-col items-center gap-1 border p-2 ${
                       icon === item.id
-                        ? "border-[#ff9a00] bg-[#ff9a00]/10"
+                        ? "border-[#5eead4] bg-[#5eead4]/10"
                         : "border-white/10"
                     }`}
                   >
@@ -661,7 +674,7 @@ export default function IllustratorDemo({ switcher }: Props) {
             </div>
 
             <div>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-[#ff9a00]/80">
+              <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
                 Layout
               </p>
               <div className="mt-2 grid grid-cols-3 gap-2">
@@ -672,7 +685,7 @@ export default function IllustratorDemo({ switcher }: Props) {
                     onClick={() => setLayout(l)}
                     className={`px-2 py-2 text-[11px] capitalize ${
                       layout === l
-                        ? "bg-[#ff9a00] text-[#330000]"
+                        ? "bg-[#5eead4] text-[#042028]"
                         : "border border-white/15"
                     }`}
                   >
@@ -688,7 +701,7 @@ export default function IllustratorDemo({ switcher }: Props) {
                   type="checkbox"
                   checked={showIcon}
                   onChange={(e) => setShowIcon(e.target.checked)}
-                  className="accent-[#ff9a00]"
+                  className="accent-[#5eead4]"
                 />
                 Icon
               </label>
@@ -697,14 +710,14 @@ export default function IllustratorDemo({ switcher }: Props) {
                   type="checkbox"
                   checked={showText}
                   onChange={(e) => setShowText(e.target.checked)}
-                  className="accent-[#ff9a00]"
+                  className="accent-[#5eead4]"
                 />
                 Text
               </label>
             </div>
 
             <div>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-[#ff9a00]/80">
+              <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
                 Color
               </p>
               <div className="mt-2 flex flex-wrap gap-2">

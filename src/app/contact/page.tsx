@@ -21,7 +21,7 @@ export default function ContactPage() {
       />
 
       <section className="bg-[var(--bg)] py-16 md:py-24">
-        <div className="mx-auto grid max-w-6xl gap-12 px-6 md:grid-cols-[0.95fr_1.05fr] md:gap-16 md:px-8">
+        <div className="site-container grid gap-12 md:grid-cols-[0.95fr_1.05fr] md:gap-16">
           <div>
             <div className="relative mb-8 aspect-[4/5] max-w-xs overflow-hidden bg-[var(--bg-elevated)]">
               <Image

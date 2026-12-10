@@ -3,7 +3,7 @@ import Link from "next/link";
 export default function SiteFooter() {
   return (
     <footer className="border-t border-[var(--border)] bg-[var(--bg-elevated)]">
-      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-12 md:flex-row md:items-start md:justify-between md:px-8">
+      <div className="site-container flex flex-col gap-8 py-12 md:flex-row md:items-start md:justify-between">
         <div>
           <p className="font-[family-name:var(--font-display)] text-xl text-[var(--fg)]">
             Asif Iqbol Suzon
@@ -27,7 +27,7 @@ export default function SiteFooter() {
           </Link>
         </div>
       </div>
-      <div className="mx-auto flex max-w-6xl flex-col gap-2 border-t border-[var(--border)] px-6 py-6 text-sm text-[var(--fg-muted)] sm:flex-row sm:items-center sm:justify-between md:px-8">
+      <div className="site-container flex flex-col gap-2 border-t border-[var(--border)] py-6 text-sm text-[var(--fg-muted)] sm:flex-row sm:items-center sm:justify-between">
         <p>© 2026 Asif Iqbol Suzon</p>
         <p className="text-xs uppercase tracking-[0.18em]">
           Graphic Design · Video · Content

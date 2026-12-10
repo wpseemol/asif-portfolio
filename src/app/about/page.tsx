@@ -31,7 +31,7 @@ export default function AboutPage() {
       />
 
       <section className="bg-[var(--bg)] py-16 md:py-24">
-        <div className="mx-auto grid max-w-6xl gap-12 px-6 md:grid-cols-[0.9fr_1.1fr] md:items-center md:gap-16 md:px-8">
+        <div className="site-container grid gap-12 md:grid-cols-[0.9fr_1.1fr] md:items-center md:gap-16">
           <div className="relative aspect-[4/5] overflow-hidden bg-[var(--bg-elevated)]">
             <Image
               src="/images/asif-portrait.jpg"
@@ -88,7 +88,7 @@ export default function AboutPage() {
       </section>
 
       <section className="border-t border-[var(--border)] bg-[var(--bg-elevated)] py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-6 md:px-8">
+        <div className="site-container">
           <h2 className="font-[family-name:var(--font-display)] text-3xl text-[var(--fg)] md:text-4xl">
             What I work on
           </h2>

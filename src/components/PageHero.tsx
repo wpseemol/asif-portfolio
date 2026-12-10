@@ -11,7 +11,7 @@ export default function PageHero({
 }: PageHeroProps) {
   return (
     <div className="border-b border-[var(--border)] bg-[var(--bg)] pt-28 pb-14 md:pt-36 md:pb-20">
-      <div className="mx-auto max-w-6xl px-6 md:px-8">
+      <div className="site-container">
         <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
           {eyebrow}
         </p>

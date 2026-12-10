@@ -30,7 +30,7 @@ export default function ServicesPage() {
               index % 2 === 1 ? "bg-[var(--bg-elevated)]" : "bg-[var(--bg)]"
             }`}
           >
-            <div className="mx-auto max-w-6xl px-6 md:px-8">
+            <div className="site-container">
               <div className="grid gap-10 md:grid-cols-[0.85fr_1.15fr] md:gap-16">
                 <div>
                   <p className="font-[family-name:var(--font-display)] text-sm tracking-widest text-[var(--sage)]">
@@ -133,7 +133,7 @@ export default function ServicesPage() {
       </div>
 
       <div className="border-t border-[var(--border)] bg-[var(--bg-elevated)] py-16">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 md:flex-row md:items-center md:justify-between md:px-8">
+        <div className="site-container flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <p className="max-w-xl font-[family-name:var(--font-display)] text-2xl text-[var(--fg)] md:text-3xl">
             Ready to brief a project?
           </p>

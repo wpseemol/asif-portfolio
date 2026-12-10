@@ -8,8 +8,7 @@ import IllustratorDemo from "./demos/IllustratorDemo";
 import PhotoshopDemo from "./demos/PhotoshopDemo";
 import PremiereDemo from "./demos/PremiereDemo";
 
-const EDGE = 10; // visible breathing room L/R/bottom around full editor
-/** Bootstrap-like wide container (~xxl / 1280) for the editor shell */
+const EDGE = 12;
 const CONTAINER_W = 1280;
 
 const tabCopy: Record<DemoTab, string> = {
@@ -18,28 +17,32 @@ const tabCopy: Record<DemoTab, string> = {
   premiere: "Play stock footage, scrub timeline, download a frame",
 };
 
+/** Starting canvas height (compact) */
 function compactH() {
-  return window.innerWidth < 768 ? 250 : 320;
+  return window.innerWidth < 768 ? 240 : 300;
 }
 
+/**
+ * Full-view canvas height — fill most of the viewport after header + editor chrome.
+ * Chrome ≈ top bars + stock row + bottom dock (~240–280px).
+ */
 function fullH() {
-  // Leave header chrome + ~10px bottom space so edges stay readable
-  const budget = window.innerHeight - 64 - 48 - EDGE;
-  return Math.min(
-    Math.round(window.innerHeight * (window.innerWidth < 768 ? 0.5 : 0.58)),
-    Math.max(280, budget),
-    window.innerWidth < 768 ? 420 : 560,
+  const chrome = window.innerWidth < 768 ? 260 : 300;
+  const available = window.innerHeight - 64 - EDGE * 2 - chrome;
+  return Math.max(
+    window.innerWidth < 768 ? 320 : 420,
+    Math.min(Math.round(window.innerHeight * 0.62), available),
   );
 }
 
+/** Start width = site container */
 function compactW() {
-  // Start at Bootstrap-style container width (1280), not a narrow card
   return Math.min(window.innerWidth - EDGE * 2, CONTAINER_W);
 }
 
+/** Full view = nearly entire viewport (with small edge gap) */
 function fullW() {
-  // Expand toward viewport but never wider than available width
-  return Math.max(300, Math.min(window.innerWidth - EDGE * 2, window.innerWidth - EDGE * 2));
+  return Math.max(320, window.innerWidth - EDGE * 2);
 }
 
 export default function InteractiveStudios() {
@@ -63,11 +66,14 @@ export default function InteractiveStudios() {
       "(prefers-reduced-motion: reduce)",
     ).matches;
 
-    const applySize = (w: number, h: number) => {
+    const applySize = (w: number, h: number, expand = 0) => {
       const rw = Math.round(w);
       const rh = Math.round(h);
       frame.style.width = `${rw}px`;
       frame.style.maxWidth = `${rw}px`;
+      frame.style.marginInline = "auto";
+      // Break out of any parent constraint visually when expanding
+      frame.dataset.expanded = expand > 0.85 ? "true" : "false";
       shell.style.setProperty("--demo-h", `${rh}px`);
       shell.querySelectorAll<HTMLElement>(".demo-viewport").forEach((el) => {
         el.style.height = `${rh}px`;
@@ -75,15 +81,27 @@ export default function InteractiveStudios() {
         el.style.opacity = "1";
         el.style.visibility = "visible";
       });
+      // Keep whole VIP editor visible in the pin
+      shell.style.opacity = "1";
+      shell.style.visibility = "visible";
+    };
+
+    const sizeAt = (p: number) => {
+      const t = gsap.utils.clamp(0, 1, p);
+      return {
+        w: gsap.utils.interpolate(compactW(), fullW(), t),
+        h: gsap.utils.interpolate(compactH(), fullH(), t),
+        t,
+      };
     };
 
     const ctx = gsap.context(() => {
-      applySize(compactW(), compactH());
+      applySize(compactW(), compactH(), 0);
       gsap.set(frame, { clearProps: "transform,boxShadow" });
-      if (badge) gsap.set(badge, { opacity: 0.4 });
+      if (badge) gsap.set(badge, { opacity: 0.45 });
 
       if (prefersReduced) {
-        applySize(fullW(), fullH());
+        applySize(fullW(), fullH(), 1);
         if (badge) gsap.set(badge, { opacity: 1 });
         return;
       }
@@ -110,23 +128,22 @@ export default function InteractiveStudios() {
         scrollTrigger: {
           id: "studio-focus",
           trigger: pin,
-          start: "top top+=64",
-          end: () => `+=${Math.round(window.innerHeight * 1.35)}`,
+          start: "top top+=72",
+          end: () => `+=${Math.round(window.innerHeight * 1.6)}`,
           pin: true,
-          scrub: 0.7,
+          scrub: 0.55,
           anticipatePin: 1,
           invalidateOnRefresh: true,
-          onRefresh: () => {
-            const st = ScrollTrigger.getById("studio-focus");
-            const expand = Math.min(1, (st?.progress ?? 0) / 0.45);
-            applySize(
-              gsap.utils.interpolate(compactW(), fullW(), expand),
-              gsap.utils.interpolate(compactH(), fullH(), expand),
-            );
+          onRefresh: (self) => {
+            // Reach full view quickly (~30% of scrub), then hold for editing
+            const expand = Math.min(1, self.progress / 0.3);
+            const { w, h, t } = sizeAt(expand);
+            applySize(w, h, t);
           },
         },
       });
 
+      // Grow to full viewport width + tall canvas
       tl.to(
         state,
         {
@@ -134,36 +151,41 @@ export default function InteractiveStudios() {
           duration: 1,
           ease: "power2.inOut",
           onUpdate: () => {
-            applySize(
-              gsap.utils.interpolate(compactW(), fullW(), state.p),
-              gsap.utils.interpolate(compactH(), fullH(), state.p),
-            );
+            const { w, h, t } = sizeAt(state.p);
+            applySize(w, h, t);
           },
         },
         0,
       )
         .fromTo(
           frame,
-          { y: 8 },
-          { y: 0, duration: 0.7, ease: "power2.out" },
+          { y: 10, scale: 0.992 },
+          {
+            y: 0,
+            scale: 1,
+            duration: 0.85,
+            ease: "power2.out",
+            transformOrigin: "50% 0%",
+          },
           0,
         )
         .fromTo(
           frame,
           { boxShadow: "0 0 0 rgba(0,0,0,0)" },
           {
-            boxShadow: "0 18px 48px rgba(0,0,0,0.25)",
-            duration: 0.65,
+            boxShadow: "0 24px 64px rgba(0,0,0,0.35)",
+            duration: 0.7,
             ease: "power1.out",
           },
           0.05,
         );
 
       if (badge) {
-        tl.to(badge, { opacity: 1, duration: 0.3 }, 0.15);
+        tl.to(badge, { opacity: 1, duration: 0.35 }, 0.2);
       }
 
-      tl.to({}, { duration: 1.2 });
+      // Hold full view so user can edit
+      tl.to({}, { duration: 1.4 });
     }, root);
 
     const onResize = () => ScrollTrigger.refresh();
@@ -177,6 +199,7 @@ export default function InteractiveStudios() {
       shell.style.removeProperty("--demo-h");
       frame.style.removeProperty("width");
       frame.style.removeProperty("max-width");
+      delete frame.dataset.expanded;
     };
   }, []);
 
@@ -186,7 +209,7 @@ export default function InteractiveStudios() {
     if (!shell || !frame) return;
     const raf = requestAnimationFrame(() => {
       const st = ScrollTrigger.getById("studio-focus");
-      const expand = Math.min(1, (st?.progress ?? 0) / 0.45);
+      const expand = Math.min(1, (st?.progress ?? 0) / 0.3);
       const w = gsap.utils.interpolate(compactW(), fullW(), expand);
       const h = gsap.utils.interpolate(compactH(), fullH(), expand);
       frame.style.width = `${Math.round(w)}px`;
@@ -195,6 +218,8 @@ export default function InteractiveStudios() {
       shell.querySelectorAll<HTMLElement>(".demo-viewport").forEach((el) => {
         el.style.height = `${Math.round(h)}px`;
         el.style.minHeight = `${Math.round(h)}px`;
+        el.style.opacity = "1";
+        el.style.visibility = "visible";
       });
       ScrollTrigger.refresh();
     });
@@ -209,7 +234,7 @@ export default function InteractiveStudios() {
       ref={rootRef}
       className="studio-section scroll-mt-24 overflow-x-clip border-t border-[var(--border)] bg-[var(--bg-elevated)] pt-20 md:pt-28"
     >
-      <div className="mx-auto max-w-[1280px] px-6 md:px-8">
+      <div className="site-container">
         <div data-studio-intro className="max-w-2xl">
           <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
             Free interactive demos
@@ -218,33 +243,34 @@ export default function InteractiveStudios() {
             Expert in Photoshop, Illustrator &amp; video editing
           </h2>
           <p className="mt-4 text-[var(--fg-muted)]">
-            Scroll to expand the editor. Switch apps in the editor header.
-            Hold Space while the editor is on screen to lock scroll and drag
-            your image or icon. Ctrl + mouse zooms in, Alt + mouse zooms out.
+            Scroll to open the editor in full view. Switch apps in the header.
+            Hold Space to lock scroll and move your image or icon. Ctrl zooms
+            in, Alt zooms out.
           </p>
           <p className="mt-3 text-sm text-[var(--fg-muted)]">{tabCopy[tab]}</p>
         </div>
       </div>
 
+      {/* Full-bleed pin — frame is NOT inside site-container so it can grow to vw */}
       <div
         ref={pinRef}
-        className="relative mt-8 flex w-full justify-center overflow-x-clip pb-[10px] pt-1"
+        className="relative mt-8 w-full overflow-x-clip px-[12px] pb-[12px] pt-1"
       >
         <div
           ref={frameRef}
-          className="studio-frame w-full max-w-[1280px] will-change-[width,transform]"
-          style={{ width: "min(1280px, calc(100% - 20px))" }}
+          className="studio-frame mx-auto w-full max-w-[1280px] will-change-[width,transform]"
+          data-studio-shell
         >
           <p
             ref={badgeRef}
             className="mb-2 text-center text-[11px] uppercase tracking-[0.22em] text-[var(--sage-bright)]"
           >
-            10px edge space · header switches · Space moves object
+            Scroll → full view · Space moves object · Ctrl / Alt zoom
           </p>
           <div
             ref={shellRef}
-            className="studio-demo-shell min-h-[380px]"
-            style={{ ["--demo-h" as string]: "320px" }}
+            className="studio-demo-shell min-h-[360px]"
+            style={{ ["--demo-h" as string]: "300px" }}
           >
             {tab === "photoshop" ? (
               <PhotoshopDemo switcher={switcher} />
@@ -252,7 +278,9 @@ export default function InteractiveStudios() {
             {tab === "illustrator" ? (
               <IllustratorDemo switcher={switcher} />
             ) : null}
-            {tab === "premiere" ? <PremiereDemo switcher={switcher} /> : null}
+            {tab === "premiere" ? (
+              <PremiereDemo switcher={switcher} />
+            ) : null}
           </div>
         </div>
       </div>

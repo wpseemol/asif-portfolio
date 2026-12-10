@@ -92,6 +92,21 @@ body {
     color 0.35s ease;
 }
 
+/* Shared page container — same width on every section (Bootstrap-like ~xxl / 1280) */
+.site-container {
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+  box-sizing: border-box;
+}
+
+@media (min-width: 768px) {
+  .site-container {
+    padding-inline: 2rem;
+  }
+}
+
 ::selection {
   background: color-mix(in oklab, var(--sage) 45%, transparent);
   color: var(--fg);
@@ -110,17 +125,19 @@ a {
 }
 
 .vip-illustrator {
-  --vip: #ff9a00;
-  --vip-deep: #330000;
-  --vip-mid: #4a1500;
-  --vip-glow: rgba(255, 154, 0, 0.35);
+  /* Cool cyan — matches cool suite (not warm red/orange) */
+  --vip: #5eead4;
+  --vip-deep: #042028;
+  --vip-mid: #0a3340;
+  --vip-glow: rgba(94, 234, 212, 0.32);
 }
 
 .vip-premiere {
-  --vip: #9999ff;
-  --vip-deep: #00005b;
-  --vip-mid: #1a1a6e;
-  --vip-glow: rgba(153, 153, 255, 0.35);
+  /* Cool violet — same cool family as Illustrator / suite */
+  --vip: #a5b4fc;
+  --vip-deep: #0b1028;
+  --vip-mid: #151a3a;
+  --vip-glow: rgba(165, 180, 252, 0.35);
 }
 
 /* GSAP button__flair — background grows from cursor */
@@ -227,31 +244,31 @@ a {
 }
 
 .vip-illustrator .button--fill {
-  --flair-bg: #ff9a00;
-  --flair-fill: #fff0d6;
-  --flair-label: #330000;
-  --flair-label-active: #330000;
+  --flair-bg: #5eead4;
+  --flair-fill: #e6fffb;
+  --flair-label: #042028;
+  --flair-label-active: #042028;
 }
 
 .vip-illustrator .button--stroke {
-  --flair-label: #ff9a00;
-  --flair-label-active: #330000;
-  --flair-fill: #ff9a00;
-  border-color: color-mix(in oklab, #ff9a00 45%, transparent);
+  --flair-label: #5eead4;
+  --flair-label-active: #042028;
+  --flair-fill: #5eead4;
+  border-color: color-mix(in oklab, #5eead4 45%, transparent);
 }
 
 .vip-premiere .button--fill {
-  --flair-bg: #9999ff;
-  --flair-fill: #ececff;
-  --flair-label: #00005b;
-  --flair-label-active: #00005b;
+  --flair-bg: #a5b4fc;
+  --flair-fill: #eef0ff;
+  --flair-label: #0b1028;
+  --flair-label-active: #0b1028;
 }
 
 .vip-premiere .button--stroke {
-  --flair-label: #9999ff;
-  --flair-label-active: #00005b;
-  --flair-fill: #9999ff;
-  border-color: color-mix(in oklab, #9999ff 45%, transparent);
+  --flair-label: #a5b4fc;
+  --flair-label-active: #0b1028;
+  --flair-fill: #a5b4fc;
+  border-color: color-mix(in oklab, #a5b4fc 45%, transparent);
 }
 
 /* Studio scroll-focus — no horizontal breakout */
@@ -264,17 +281,82 @@ a {
 
 .studio-frame {
   margin-inline: auto;
-  width: min(1280px, calc(100% - 20px));
+  width: 100%;
   max-width: 1280px;
 }
 
+.studio-frame[data-expanded="true"] {
+  max-width: none;
+}
+
+/* Full-view pin: free vertical space so the canvas stays on screen */
+.studio-frame[data-expanded="true"] .demo-service-aside {
+  display: none;
+}
+
+.studio-frame[data-expanded="true"] .demo-service-bottom {
+  display: none;
+}
+
+/*
+ * Shared editor sizing — Photoshop / Illustrator / Premiere
+ * keep the same canvas height AND the same total card height.
+ */
+.studio-demo-shell {
+  --demo-h: 320px;
+  --editor-chrome: 292px; /* header + secondary bar + bottom dock */
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.demo-topbar {
+  min-height: 64px;
+  box-sizing: border-box;
+}
+
+.demo-subbar {
+  height: 88px;
+  min-height: 88px;
+  max-height: 88px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
 .demo-viewport {
-  height: var(--demo-h, 320px);
-  min-height: 240px;
+  height: var(--demo-h, 320px) !important;
+  min-height: 240px !important;
+  max-height: var(--demo-h, 320px) !important;
   width: 100%;
   opacity: 1 !important;
   visibility: visible !important;
   transition: none;
+  box-sizing: border-box;
+}
+
+.vip-photoshop,
+.vip-illustrator,
+.vip-premiere {
+  display: flex;
+  flex-direction: column;
+  height: calc(var(--demo-h, 320px) + var(--editor-chrome, 292px));
+  min-height: calc(var(--demo-h, 320px) + var(--editor-chrome, 292px));
+  max-height: calc(var(--demo-h, 320px) + var(--editor-chrome, 292px));
+  overflow: hidden;
+}
+
+.demo-service-bottom {
+  height: 64px;
+  min-height: 64px;
+  max-height: 64px;
+  box-sizing: border-box;
+}
+
+.vip-photoshop .demo-main,
+.vip-illustrator .demo-main,
+.vip-premiere .demo-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .demo-tool-rail {

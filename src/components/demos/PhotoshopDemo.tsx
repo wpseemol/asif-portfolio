@@ -15,7 +15,11 @@ import DemoToolRail, {
 import { downloadDataUrl, stockPhotos } from "@/lib/demo-assets";
 import { photoPalettes } from "@/lib/demo-palettes";
 import { removeBackgroundBasic } from "@/lib/bg-remove";
-import { readDemoStorage, writeDemoStorage } from "@/lib/demo-storage";
+import {
+  clearDemoStorage,
+  readDemoStorage,
+  writeDemoStorage,
+} from "@/lib/demo-storage";
 
 type CropRect = { x: number; y: number; w: number; h: number };
 
@@ -104,20 +108,29 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const captureSnap = useCallback((): PsSnap | null => {
     const img = sourceRef.current;
     if (!img) return null;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, img.naturalWidth);
-    canvas.height = Math.max(1, img.naturalHeight);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.drawImage(img, 0, 0);
+    // Prefer stock id for storage; only embed data URL after real edits
     let imageDataUrl = "";
-    try {
-      imageDataUrl = canvas.toDataURL(
-        bgRemoved ? "image/png" : "image/jpeg",
-        0.82,
+    const needsEmbed = bgRemoved || cropped || !activeStock;
+    if (needsEmbed) {
+      const canvas = document.createElement("canvas");
+      const maxSide = 1280;
+      const scale = Math.min(
+        1,
+        maxSide / Math.max(img.naturalWidth, img.naturalHeight, 1),
       );
-    } catch {
-      return null;
+      canvas.width = Math.max(1, Math.floor(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.floor(img.naturalHeight * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      try {
+        imageDataUrl = canvas.toDataURL(
+          bgRemoved ? "image/png" : "image/jpeg",
+          0.72,
+        );
+      } catch {
+        imageDataUrl = "";
+      }
     }
     return {
       imageDataUrl,
@@ -160,28 +173,72 @@ export default function PhotoshopDemo({ switcher }: Props) {
     persistHistory(snap, past);
   }, [captureSnap, persistHistory]);
 
-  const applySnap = useCallback(
-    (snap: PsSnap) => {
+  const applySnap = useCallback((snap: PsSnap, onFail?: () => void) => {
+    const finish = (img: HTMLImageElement) => {
+      sourceRef.current = img;
+      setHasImage(true);
+      setActiveStock(snap.stockId || "");
+      setPaletteId(snap.paletteId || "cinematic");
+      setBrightness(snap.brightness ?? 0);
+      setContrast(snap.contrast ?? 0);
+      setCrop(snap.crop ?? null);
+      setCropped(Boolean(snap.cropped));
+      setBgRemoved(Boolean(snap.bgRemoved));
+      setZoom(typeof snap.zoom === "number" ? snap.zoom : 1);
+      setPan(snap.pan ?? { x: 0, y: 0 });
+      setTool(snap.tool || "move");
+      setHint("Edit restored · image ready");
+      // Force paint on next frame after layout
+      requestAnimationFrame(() => {
+        const canvas = canvasRef.current;
+        if (!canvas || !sourceRef.current) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        const fit = Math.min(
+          Math.max(120, (viewportRef.current?.clientWidth || 640) - 16) /
+            img.naturalWidth,
+          Math.max(160, (viewportRef.current?.clientHeight || 320) - 16) /
+            img.naturalHeight,
+          1,
+        );
+        fitScaleRef.current = fit;
+        const w = Math.max(1, Math.floor(img.naturalWidth * fit));
+        const h = Math.max(1, Math.floor(img.naturalHeight * fit));
+        canvas.width = w;
+        canvas.height = h;
+        ctx.drawImage(img, 0, 0, w, h);
+      });
+    };
+
+    const fromStock = () => {
+      const stock =
+        stockPhotos.find((p) => p.id === snap.stockId) ?? stockPhotos[0];
+      const img = new Image();
+      img.onload = () => finish(img);
+      img.onerror = () => onFail?.();
+      img.src = stock.src;
+    };
+
+    if (snap.imageDataUrl && snap.imageDataUrl.startsWith("data:image")) {
       const img = new Image();
       img.onload = () => {
-        sourceRef.current = img;
-        setHasImage(true);
-        setActiveStock(snap.stockId);
-        setPaletteId(snap.paletteId);
-        setBrightness(snap.brightness);
-        setContrast(snap.contrast);
-        setCrop(snap.crop);
-        setCropped(snap.cropped);
-        setBgRemoved(snap.bgRemoved);
-        setZoom(snap.zoom);
-        setPan(snap.pan);
-        setTool(snap.tool);
-        setHint("Undo · edit restored from history");
+        if (img.naturalWidth < 2) {
+          fromStock();
+          return;
+        }
+        finish(img);
       };
+      img.onerror = () => fromStock();
       img.src = snap.imageDataUrl;
-    },
-    [],
-  );
+      return;
+    }
+
+    if (snap.stockId) {
+      fromStock();
+      return;
+    }
+    onFail?.();
+  }, []);
 
   const undoEdit = useCallback(() => {
     const past = historyRef.current;
@@ -241,31 +298,39 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const paintBase = useCallback(
     (ctx: CanvasRenderingContext2D, w: number, h: number) => {
       const img = sourceRef.current;
-      if (!img) return;
+      if (!img || w < 1 || h < 1) return;
       ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
-
-      const imageData = ctx.getImageData(0, 0, w, h);
-      const data = imageData.data;
-      const palette =
-        photoPalettes.find((p) => p.id === paletteId) ?? photoPalettes[0];
-      const b = brightness / 100;
-      const c = contrast / 100;
-      const factor = (259 * (c * 255 + 255)) / (255 * (259 - c * 255));
-
-      for (let i = 0; i < data.length; i += 4) {
-        let r = data[i];
-        let g = data[i + 1];
-        let bl = data[i + 2];
-        [r, g, bl] = palette.apply(r, g, bl);
-        r = factor * (r - 128) + 128 + b * 255;
-        g = factor * (g - 128) + 128 + b * 255;
-        bl = factor * (bl - 128) + 128 + b * 255;
-        data[i] = Math.max(0, Math.min(255, r));
-        data[i + 1] = Math.max(0, Math.min(255, g));
-        data[i + 2] = Math.max(0, Math.min(255, bl));
+      try {
+        ctx.drawImage(img, 0, 0, w, h);
+      } catch {
+        return;
       }
-      ctx.putImageData(imageData, 0, 0);
+
+      try {
+        const imageData = ctx.getImageData(0, 0, w, h);
+        const data = imageData.data;
+        const palette =
+          photoPalettes.find((p) => p.id === paletteId) ?? photoPalettes[0];
+        const b = brightness / 100;
+        const c = contrast / 100;
+        const factor = (259 * (c * 255 + 255)) / (255 * (259 - c * 255));
+
+        for (let i = 0; i < data.length; i += 4) {
+          let r = data[i];
+          let g = data[i + 1];
+          let bl = data[i + 2];
+          [r, g, bl] = palette.apply(r, g, bl);
+          r = factor * (r - 128) + 128 + b * 255;
+          g = factor * (g - 128) + 128 + b * 255;
+          bl = factor * (bl - 128) + 128 + b * 255;
+          data[i] = Math.max(0, Math.min(255, r));
+          data[i + 1] = Math.max(0, Math.min(255, g));
+          data[i + 2] = Math.max(0, Math.min(255, bl));
+        }
+        ctx.putImageData(imageData, 0, 0);
+      } catch {
+        // Keep plain drawImage if pixel ops fail
+      }
     },
     [paletteId, brightness, contrast],
   );
@@ -450,16 +515,24 @@ export default function PhotoshopDemo({ switcher }: Props) {
     const saved = readDemoStorage<{ present: PsSnap; past: PsSnap[] }>(
       PS_STORAGE_KEY,
     );
-    if (saved?.present?.imageDataUrl) {
+    const fallback = () => {
+      clearDemoStorage(PS_STORAGE_KEY);
+      historyRef.current = [];
+      setCanUndo(false);
+      loadFromSrc(stockPhotos[0].src, stockPhotos[0].id, {
+        skipHistory: true,
+      });
+    };
+
+    if (saved?.present && (saved.present.imageDataUrl || saved.present.stockId)) {
       historyRef.current = Array.isArray(saved.past)
         ? saved.past.slice(-MAX_UNDO)
         : [];
       setCanUndo(historyRef.current.length > 0);
-      applySnap(saved.present);
-      setHint("Restored last edit from browser storage · Ctrl+Z to undo");
+      applySnap(saved.present, fallback);
       return;
     }
-    loadFromSrc(stockPhotos[0].src, stockPhotos[0].id, { skipHistory: true });
+    fallback();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -792,7 +865,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
 
   return (
     <div className="vip-photoshop overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)] text-white shadow-[0_0_60px_var(--vip-glow)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 md:px-4">
+      <div className="demo-topbar flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 md:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-[#31a8ff]/20 font-[family-name:var(--font-display)] text-sm text-[#31a8ff]">
             Ps
@@ -866,19 +939,19 @@ export default function PhotoshopDemo({ switcher }: Props) {
         />
       </div>
 
-      <div className="border-b border-white/10 px-3 py-2.5 md:px-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+      <div className="demo-subbar flex items-center border-b border-white/10 px-3 md:px-4">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <p className="text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
               Stock images
             </p>
-            <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+            <div className="mt-1.5 flex gap-2 overflow-x-auto pb-0.5">
               {stockPhotos.map((photo) => (
                 <button
                   key={photo.id}
                   type="button"
                   onClick={() => loadFromSrc(photo.src, photo.id)}
-                  className={`relative h-14 w-20 shrink-0 overflow-hidden border ${
+                  className={`relative h-12 w-[4.5rem] shrink-0 overflow-hidden border ${
                     activeStock === photo.id
                       ? "border-[#31a8ff]"
                       : "border-white/15"
@@ -943,19 +1016,19 @@ export default function PhotoshopDemo({ switcher }: Props) {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="flex min-w-0 flex-1">
+      <div className="demo-main flex min-h-0 flex-1 flex-col xl:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1">
           <DemoToolRail
             accent="#31a8ff"
             groups={photoshopToolGroups}
             active={tool}
             onSelect={selectTool}
           />
-          <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
-            <div className="relative bg-[#001018] p-2 md:p-3">
+          <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
+            <div className="relative flex min-h-0 flex-col bg-[#001018] p-2 md:p-3">
               <div
                 ref={viewportRef}
-                className={`demo-viewport relative flex h-[var(--demo-h,320px)] min-h-[240px] items-center justify-center overflow-hidden border border-white/10 bg-[#00080e] ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
+                className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 bg-[#00080e] ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
                 onPointerEnter={() => {
                   hoverRef.current = true;
                 }}
@@ -982,11 +1055,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
                   <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#31a8ff]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#31a8ff]">
                     Move image · Space
                   </span>
-                ) : null}
+                ) : (
+                  <span className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[10px] uppercase tracking-[0.16em] text-white/40">
+                    {hint}
+                  </span>
+                )}
               </div>
-              <p className="mt-2 text-center text-[11px] uppercase tracking-[0.18em] text-white/45">
-                {hint}
-              </p>
             </div>
 
             <aside className="space-y-5 border-t border-white/10 bg-black/35 p-4 lg:border-l lg:border-t-0">

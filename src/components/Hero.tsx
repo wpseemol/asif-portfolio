@@ -71,7 +71,7 @@ export default function Hero() {
         className="pointer-events-none absolute inset-0 z-[1] opacity-40 [background-image:radial-gradient(var(--dot)_1px,transparent_1px)] [background-size:26px_26px]"
       />
 
-      <div className="pointer-events-none relative z-10 mx-auto flex min-h-[100svh] max-w-6xl flex-col justify-end px-6 pb-16 pt-28 md:justify-center md:px-8 md:pb-24 md:pt-24">
+      <div className="site-container pointer-events-none relative z-10 flex min-h-[100svh] flex-col justify-end pb-16 pt-28 md:justify-center md:pb-24 md:pt-24">
         <div className="max-w-xl">
           <p
             data-hero-brand

@@ -44,7 +44,7 @@ export default function AboutPreview() {
         aria-hidden
         className="pointer-events-none absolute left-0 top-1/2 size-72 -translate-x-1/3 -translate-y-1/2 rounded-full bg-[var(--sage)]/20 blur-3xl"
       />
-      <div className="relative mx-auto grid max-w-6xl gap-12 px-6 md:grid-cols-[0.9fr_1.1fr] md:gap-16 md:px-8">
+      <div className="site-container relative grid gap-12 md:grid-cols-[0.9fr_1.1fr] md:gap-16">
         <div data-about>
           <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
             About

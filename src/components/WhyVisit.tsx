@@ -38,7 +38,7 @@ export default function WhyVisit() {
       ref={rootRef}
       className="border-t border-[var(--border)] bg-[var(--bg)] py-20 md:py-28"
     >
-      <div className="mx-auto max-w-6xl px-6 md:px-8">
+      <div className="site-container">
         <div data-why className="max-w-2xl">
           <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
             Why visit

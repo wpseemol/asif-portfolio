@@ -41,7 +41,7 @@ export default function ServicesPreview() {
       ref={rootRef}
       className="relative border-t border-[var(--border)] bg-[var(--bg-elevated)] py-24 md:py-32"
     >
-      <div className="mx-auto max-w-6xl px-6 md:px-8">
+      <div className="site-container">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">

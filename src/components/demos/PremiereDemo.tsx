@@ -18,7 +18,7 @@ import { downloadDataUrl, stockVideo } from "@/lib/demo-assets";
 
 const clips = [
   { id: "v1", label: "Hook", color: "#6b6bff", start: 2, width: 20 },
-  { id: "v2", label: "Story", color: "#9999ff", start: 24, width: 30 },
+  { id: "v2", label: "Story", color: "#a5b4fc", start: 24, width: 30 },
   { id: "v3", label: "CTA", color: "#b3b3ff", start: 56, width: 22 },
   { id: "a1", label: "Music bed", color: "#5a8f78", start: 6, width: 74, track: "audio" },
 ];
@@ -162,13 +162,13 @@ export default function PremiereDemo({ switcher }: Props) {
 
   return (
     <div className="vip-premiere overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)] text-white shadow-[0_0_60px_var(--vip-glow)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 md:px-4">
+      <div className="demo-topbar flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 md:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-[#9999ff]/20 font-[family-name:var(--font-display)] text-sm text-[#9999ff]">
+          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-[#a5b4fc]/20 font-[family-name:var(--font-display)] text-sm text-[#a5b4fc]">
             Pr
           </span>
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-[0.22em] text-[#9999ff]">
+            <p className="text-xs uppercase tracking-[0.22em] text-[#a5b4fc]">
               Premiere demo
             </p>
             <p className="truncate text-sm text-white/70">
@@ -179,12 +179,12 @@ export default function PremiereDemo({ switcher }: Props) {
             <DemoEditorSwitch
               tab={switcher.tab}
               onChange={switcher.onChange}
-              accent="#9999ff"
+              accent="#a5b4fc"
             />
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-xs text-[#9999ff]/90">
+          <span className="font-mono text-xs text-[#a5b4fc]/90">
             {formatTime(time)} / {formatTime(duration)}
           </span>
           <MagneticButton
@@ -214,10 +214,24 @@ export default function PremiereDemo({ switcher }: Props) {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="flex min-w-0 flex-1">
+      <div className="demo-subbar flex items-center justify-between gap-3 border-b border-white/10 px-3 md:px-4">
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.2em] text-[#a5b4fc]/80">
+            Timeline clip
+          </p>
+          <p className="mt-1.5 text-[10px] uppercase tracking-[0.16em] text-white/45">
+            {stockVideo.credit} · tool: {tool} · filter: {filter}
+          </p>
+        </div>
+        <p className="hidden text-[10px] uppercase tracking-[0.16em] text-white/35 sm:block">
+          Preview monitor
+        </p>
+      </div>
+
+      <div className="demo-main flex min-h-0 flex-1 flex-col xl:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1">
           <DemoToolRail
-            accent="#9999ff"
+            accent="#a5b4fc"
             groups={premiereToolGroups}
             active={tool}
             onSelect={(id) => {
@@ -228,9 +242,9 @@ export default function PremiereDemo({ switcher }: Props) {
               }
             }}
           />
-          <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1.15fr_0.85fr]">
-          <div className="relative bg-[#05051a] p-3 md:p-4">
-            <div className="demo-viewport h-[var(--demo-h,320px)] min-h-[240px] overflow-hidden rounded-sm border border-white/10 bg-black">
+          <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
+          <div className="relative flex min-h-0 flex-col bg-[#070b1c] p-2 md:p-3">
+            <div className="demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 bg-black">
               <video
                 ref={videoRef}
                 src={stockVideo.src}
@@ -240,13 +254,10 @@ export default function PremiereDemo({ switcher }: Props) {
                 className="h-full w-full object-cover"
               />
             </div>
-            <p className="mt-2 text-[10px] uppercase tracking-[0.18em] text-white/40">
-              {stockVideo.credit} · tool: {tool} · filter: {filter}
-            </p>
           </div>
 
           <div className="border-t border-white/10 bg-black/40 p-4 lg:border-l lg:border-t-0">
-            <p className="text-[11px] uppercase tracking-[0.2em] text-[#9999ff]/80">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#a5b4fc]/80">
               Color look
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -257,7 +268,7 @@ export default function PremiereDemo({ switcher }: Props) {
                   onClick={() => setFilter(f)}
                   className={`px-3 py-1.5 text-xs capitalize ${
                     filter === f
-                      ? "bg-[#9999ff] text-[#00005b]"
+                      ? "bg-[#a5b4fc] text-[#0b1028]"
                       : "border border-white/15 text-white/75"
                   }`}
                 >
@@ -266,7 +277,7 @@ export default function PremiereDemo({ switcher }: Props) {
               ))}
             </div>
 
-            <p className="mt-5 text-[11px] uppercase tracking-[0.2em] text-[#9999ff]/80">
+            <p className="mt-5 text-[11px] uppercase tracking-[0.2em] text-[#a5b4fc]/80">
               Timeline
             </p>
             <div
@@ -286,7 +297,7 @@ export default function PremiereDemo({ switcher }: Props) {
                     <div
                       key={clip.id}
                       data-clip
-                      className="absolute top-5 flex h-7 items-center overflow-hidden rounded-sm px-2 text-[10px] font-medium text-[#00005b]"
+                      className="absolute top-5 flex h-7 items-center overflow-hidden rounded-sm px-2 text-[10px] font-medium text-[#0b1028]"
                       style={{
                         left: `${clip.start}%`,
                         width: `${clip.width}%`,
@@ -320,10 +331,10 @@ export default function PremiereDemo({ switcher }: Props) {
               </div>
               <div
                 ref={playheadRef}
-                className="pointer-events-none absolute -top-1 bottom-0 z-10 w-px bg-[#ffcc00]"
+                className="pointer-events-none absolute -top-1 bottom-0 z-10 w-px bg-[#a5b4fc]"
                 style={{ left: "0%" }}
               >
-                <span className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rotate-45 bg-[#ffcc00]" />
+                <span className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rotate-45 bg-[#a5b4fc]" />
               </div>
             </div>
             <p className="mt-4 text-xs leading-relaxed text-white/55">

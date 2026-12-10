@@ -19,7 +19,7 @@ export default function WorkPage() {
       />
 
       <section className="bg-[var(--bg)] py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-6 md:px-8">
+        <div className="site-container">
           <ul className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
             {workItems.map((item) => (
               <li

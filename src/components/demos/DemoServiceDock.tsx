@@ -14,6 +14,8 @@ const copy = {
       { href: "/contact", label: "Book an edit" },
     ],
     bottom: "Primary: Graphic Design · color grade · crop · composites",
+    ctaHref: "/services",
+    ctaLabel: "All services",
   },
   illustrator: {
     title: "Need a real logo system?",
@@ -23,22 +25,26 @@ const copy = {
       { href: "/contact", label: "Start branding" },
     ],
     bottom: "Primary: Graphic Design · logos · icons · vectors",
+    ctaHref: "/services",
+    ctaLabel: "All services",
   },
   premiere: {
     title: "Need a real video edit?",
     items: [
-      { href: "/services#video-editing", label: "Video Editing" },
-      { href: "/services#content-creator", label: "Content Creator" },
+      { href: "/contact", label: "Video Editing" },
+      { href: "/contact", label: "Content Creator" },
       { href: "/contact", label: "Book an edit" },
     ],
     bottom: "Primary: Video Editing · reels · ads · captions",
+    ctaHref: "/contact",
+    ctaLabel: "Contact me",
   },
 } as const;
 
 export function DemoServiceAside({ tool }: { tool: Tool }) {
   const data = copy[tool];
   return (
-    <aside className="hidden w-[190px] shrink-0 border-l border-white/10 bg-black/40 p-4 xl:block">
+    <aside className="demo-service-aside hidden w-[190px] shrink-0 border-l border-white/10 bg-black/40 p-4 xl:block">
       <p className="text-[10px] uppercase tracking-[0.22em] text-white/45">
         Services
       </p>
@@ -56,11 +62,11 @@ export function DemoServiceAside({ tool }: { tool: Tool }) {
         ))}
       </ul>
       <MagneticButton
-        href="/services"
+        href={data.ctaHref}
         variant="stroke"
         className="mt-5 w-full px-3 py-2 text-xs"
       >
-        All services
+        {data.ctaLabel}
       </MagneticButton>
     </aside>
   );
@@ -69,7 +75,7 @@ export function DemoServiceAside({ tool }: { tool: Tool }) {
 export function DemoServiceBottom({ tool }: { tool: Tool }) {
   const data = copy[tool];
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-black/50 px-4 py-3">
+    <div className="demo-service-bottom flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-black/50 px-4 py-3">
       <p className="text-[11px] text-white/55">{data.bottom}</p>
       <div className="flex flex-wrap gap-2">
         {data.items.map((item) => (
