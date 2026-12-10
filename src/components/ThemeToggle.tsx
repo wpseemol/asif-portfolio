@@ -4,6 +4,7 @@ import { useTheme } from "./ThemeProvider";
 
 export default function ThemeToggle() {
   const { theme, toggleTheme, ready } = useTheme();
+  const isDark = theme === "dark";
 
   return (
     <button
@@ -11,17 +12,18 @@ export default function ThemeToggle() {
       onClick={toggleTheme}
       aria-label={
         ready
-          ? theme === "dark"
-            ? "Switch to light mode"
+          ? isDark
+            ? "Switch to white mode"
             : "Switch to dark mode"
           : "Toggle color theme"
       }
-      className="inline-flex size-9 items-center justify-center border border-[var(--border)] text-[var(--fg-muted)] transition-colors hover:border-[var(--sage)] hover:text-[var(--fg)]"
+      title={isDark ? "White mode" : "Dark mode"}
+      className="inline-flex h-9 items-center gap-2 border border-[var(--border)] px-2.5 text-[var(--fg-muted)] transition-colors hover:border-[var(--sage)] hover:text-[var(--fg)]"
     >
-      {theme === "dark" ? (
+      {isDark ? (
         <svg
-          width="16"
-          height="16"
+          width="15"
+          height="15"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -33,8 +35,8 @@ export default function ThemeToggle() {
         </svg>
       ) : (
         <svg
-          width="16"
-          height="16"
+          width="15"
+          height="15"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -44,6 +46,9 @@ export default function ThemeToggle() {
           <path d="M21 14.5A8.5 8.5 0 1 1 9.5 3a7 7 0 0 0 11.5 11.5Z" />
         </svg>
       )}
+      <span className="hidden text-xs tracking-wide sm:inline">
+        {ready ? (isDark ? "Light" : "Dark") : "Theme"}
+      </span>
     </button>
   );
 }

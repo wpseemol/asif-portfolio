@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageHero from "@/components/PageHero";
+import VipToolSections from "@/components/VipToolSections";
 import { services } from "@/lib/services";
 
 export const metadata: Metadata = {
@@ -17,6 +18,8 @@ export default function ServicesPage() {
         title="Design, video, and content for your company"
         description="Demo packages and sample projects so you can see how the work is scoped. Final pricing depends on brief, volume, and timeline."
       />
+
+      <VipToolSections />
 
       <div className="bg-[var(--bg)]">
         {services.map((service, index) => (

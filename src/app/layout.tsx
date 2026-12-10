@@ -33,9 +33,13 @@ const themeInitScript = `
     var theme = stored === 'light' || stored === 'dark'
       ? stored
       : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-    document.documentElement.classList.add(theme);
-    document.documentElement.style.colorScheme = theme;
+    var root = document.documentElement;
+    root.dataset.theme = theme;
+    root.classList.remove('light','dark');
+    root.classList.add(theme);
+    root.style.colorScheme = theme;
   } catch (e) {
+    document.documentElement.dataset.theme = 'dark';
     document.documentElement.classList.add('dark');
   }
 })();
