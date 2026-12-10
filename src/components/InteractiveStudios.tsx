@@ -9,6 +9,9 @@ import PhotoshopDemo from "./demos/PhotoshopDemo";
 import PremiereDemo from "./demos/PremiereDemo";
 
 const EDGE = 12;
+const BOTTOM_GAP = 5; // keep only ~5px free under the editor in full view
+const PIN_TOP = 72; // matches ScrollTrigger start: top top+=72
+const BADGE_H = 28; // hint line above the VIP shell
 const CONTAINER_W = 1280;
 
 const tabCopy: Record<DemoTab, string> = {
@@ -17,21 +20,38 @@ const tabCopy: Record<DemoTab, string> = {
   premiere: "Play stock footage, scrub timeline, download a frame",
 };
 
+/** Top + sub bars + canvas padding (+ service dock when not expanded) */
+function editorChrome(expanded: boolean) {
+  if (expanded) {
+    // dock hidden in full view — topbar + subbar + pads only
+    return window.innerWidth < 768 ? 168 : 176;
+  }
+  return window.innerWidth < 768 ? 248 : 268;
+}
+
 /** Starting canvas height (compact) */
 function compactH() {
   return window.innerWidth < 768 ? 240 : 300;
 }
 
-/**
- * Full-view canvas height — fill most of the viewport after header + editor chrome.
- * Chrome ≈ top bars + stock row + bottom dock (~240–280px).
- */
-function fullH() {
-  const chrome = window.innerWidth < 768 ? 260 : 300;
-  const available = window.innerHeight - 64 - EDGE * 2 - chrome;
+/** Whole VIP card height in compact / full view */
+function compactEditorH() {
+  return compactH() + editorChrome(false);
+}
+
+/** Full editor = viewport under pin header, minus badge, minus 5px bottom gap */
+function fullEditorH() {
   return Math.max(
-    window.innerWidth < 768 ? 320 : 420,
-    Math.min(Math.round(window.innerHeight * 0.62), available),
+    window.innerWidth < 768 ? 420 : 520,
+    Math.round(window.innerHeight - PIN_TOP - BADGE_H - BOTTOM_GAP),
+  );
+}
+
+/** Full-view canvas height derived from total editor − chrome */
+function fullH() {
+  return Math.max(
+    window.innerWidth < 768 ? 280 : 360,
+    fullEditorH() - editorChrome(true),
   );
 }
 
@@ -69,15 +89,27 @@ export default function InteractiveStudios() {
     const applySize = (w: number, h: number, expand = 0) => {
       const rw = Math.round(w);
       const rh = Math.round(h);
+      const isExpanded = expand > 0.85;
+      const chrome = editorChrome(isExpanded);
+      const editorH = Math.round(
+        gsap.utils.interpolate(compactEditorH(), fullEditorH(), expand),
+      );
       frame.style.width = `${rw}px`;
       frame.style.maxWidth = `${rw}px`;
       frame.style.marginInline = "auto";
       // Break out of any parent constraint visually when expanding
-      frame.dataset.expanded = expand > 0.85 ? "true" : "false";
+      frame.dataset.expanded = isExpanded ? "true" : "false";
       shell.style.setProperty("--demo-h", `${rh}px`);
+      shell.style.setProperty("--editor-chrome", `${chrome}px`);
+      shell.style.setProperty("--editor-h", `${editorH}px`);
       shell.querySelectorAll<HTMLElement>(".demo-viewport").forEach((el) => {
-        el.style.height = `${rh}px`;
-        el.style.minHeight = `${rh}px`;
+        if (isExpanded) {
+          el.style.removeProperty("height");
+          el.style.removeProperty("min-height");
+        } else {
+          el.style.height = `${rh}px`;
+          el.style.minHeight = `${rh}px`;
+        }
         el.style.opacity = "1";
         el.style.visibility = "visible";
       });
@@ -212,12 +244,25 @@ export default function InteractiveStudios() {
       const expand = Math.min(1, (st?.progress ?? 0) / 0.3);
       const w = gsap.utils.interpolate(compactW(), fullW(), expand);
       const h = gsap.utils.interpolate(compactH(), fullH(), expand);
+      const isExpanded = expand > 0.85;
+      const chrome = editorChrome(isExpanded);
+      const editorH = Math.round(
+        gsap.utils.interpolate(compactEditorH(), fullEditorH(), expand),
+      );
       frame.style.width = `${Math.round(w)}px`;
       frame.style.maxWidth = `${Math.round(w)}px`;
+      frame.dataset.expanded = isExpanded ? "true" : "false";
       shell.style.setProperty("--demo-h", `${Math.round(h)}px`);
+      shell.style.setProperty("--editor-chrome", `${chrome}px`);
+      shell.style.setProperty("--editor-h", `${editorH}px`);
       shell.querySelectorAll<HTMLElement>(".demo-viewport").forEach((el) => {
-        el.style.height = `${Math.round(h)}px`;
-        el.style.minHeight = `${Math.round(h)}px`;
+        if (isExpanded) {
+          el.style.removeProperty("height");
+          el.style.removeProperty("min-height");
+        } else {
+          el.style.height = `${Math.round(h)}px`;
+          el.style.minHeight = `${Math.round(h)}px`;
+        }
         el.style.opacity = "1";
         el.style.visibility = "visible";
       });
@@ -254,7 +299,7 @@ export default function InteractiveStudios() {
       {/* Full-bleed pin — frame is NOT inside site-container so it can grow to vw */}
       <div
         ref={pinRef}
-        className="relative mt-8 w-full overflow-x-clip px-[12px] pb-[12px] pt-1"
+        className="relative mt-8 w-full overflow-x-clip px-[12px] pb-[5px] pt-1"
       >
         <div
           ref={frameRef}

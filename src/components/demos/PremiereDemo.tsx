@@ -243,7 +243,7 @@ export default function PremiereDemo({ switcher }: Props) {
             }}
           />
           <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
-          <div className="relative flex min-h-0 flex-col bg-[#070b1c] p-2 md:p-3">
+          <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-[#070b1c] p-2 md:p-3">
             <div className="demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 bg-black">
               <video
                 ref={videoRef}

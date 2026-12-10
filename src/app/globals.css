@@ -304,17 +304,24 @@ a {
  */
 .studio-demo-shell {
   --demo-h: 320px;
-  --editor-chrome: 292px; /* header + secondary bar + bottom dock */
+  --editor-chrome: 268px;
+  --editor-h: calc(var(--demo-h) + var(--editor-chrome));
   opacity: 1 !important;
   visibility: visible !important;
 }
 
+.studio-frame[data-expanded="true"] .studio-demo-shell {
+  --editor-chrome: 176px;
+}
+
 .demo-topbar {
+  flex: 0 0 auto;
   min-height: 64px;
   box-sizing: border-box;
 }
 
 .demo-subbar {
+  flex: 0 0 auto;
   height: 88px;
   min-height: 88px;
   max-height: 88px;
@@ -338,16 +345,15 @@ a {
 .vip-premiere {
   display: flex;
   flex-direction: column;
-  height: calc(var(--demo-h, 320px) + var(--editor-chrome, 292px));
-  min-height: calc(var(--demo-h, 320px) + var(--editor-chrome, 292px));
-  max-height: calc(var(--demo-h, 320px) + var(--editor-chrome, 292px));
+  height: var(--editor-h);
+  min-height: var(--editor-h);
+  max-height: var(--editor-h);
   overflow: hidden;
 }
 
 .demo-service-bottom {
-  height: 64px;
-  min-height: 64px;
-  max-height: 64px;
+  flex: 0 0 auto;
+  min-height: 72px;
   box-sizing: border-box;
 }
 
@@ -357,6 +363,21 @@ a {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+}
+
+/* Full view: canvas fills leftover height so no empty strip under the viewport */
+.studio-frame[data-expanded="true"] .demo-canvas-pad {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.studio-frame[data-expanded="true"] .demo-viewport {
+  flex: 1 1 auto;
+  height: auto !important;
+  min-height: 240px !important;
+  max-height: none !important;
 }
 
 .demo-tool-rail {
