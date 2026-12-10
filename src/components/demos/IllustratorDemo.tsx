@@ -302,7 +302,7 @@ export default function IllustratorDemo() {
           <div className="relative bg-[#1a0500] p-3 md:p-4">
             <div
               ref={viewportRef}
-              className={`demo-viewport relative h-[360px] overflow-hidden border border-white/10 ${
+              className={`demo-viewport relative h-[var(--demo-h,380px)] min-h-[280px] overflow-hidden border border-white/10 ${
                 spaceHeld
                   ? "cursor-grab active:cursor-grabbing"
                   : "cursor-move"

@@ -31,10 +31,22 @@ const tabs = [
 
 type TabId = (typeof tabs)[number]["id"];
 
+function compactH() {
+  return window.innerWidth < 768 ? 320 : 380;
+}
+
+function fullH() {
+  return Math.min(
+    Math.round(window.innerHeight * (window.innerWidth < 768 ? 0.52 : 0.62)),
+    window.innerWidth < 768 ? 400 : 560,
+  );
+}
+
 export default function InteractiveStudios() {
   const rootRef = useRef<HTMLElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   const badgeRef = useRef<HTMLParagraphElement>(null);
   const [tab, setTab] = useState<TabId>("photoshop");
 
@@ -43,182 +55,142 @@ export default function InteractiveStudios() {
     const root = rootRef.current;
     const pin = pinRef.current;
     const frame = frameRef.current;
+    const shell = shellRef.current;
     const badge = badgeRef.current;
-    if (!root || !pin || !frame) return;
+    if (!root || !pin || !frame || !shell) return;
 
     const prefersReduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
 
-    const ctx = gsap.context(() => {
-      if (!prefersReduced) {
-        gsap.from("[data-studio-intro]", {
-          y: 40,
-          opacity: 0,
-          duration: 0.9,
-          ease: "power3.out",
-          scrollTrigger: {
-            trigger: root,
-            start: "top 78%",
-          },
-        });
+    const applyDemoHeight = (h: number) => {
+      shell.style.setProperty("--demo-h", `${Math.round(h)}px`);
+      shell.querySelectorAll<HTMLElement>(".demo-viewport").forEach((el) => {
+        el.style.height = `${Math.round(h)}px`;
+        el.style.minHeight = `${Math.round(h)}px`;
+        el.style.opacity = "1";
+        el.style.visibility = "visible";
+      });
+    };
 
-        gsap.from("[data-studio-tabs]", {
-          y: 24,
-          opacity: 0,
-          duration: 0.7,
-          delay: 0.1,
-          ease: "power3.out",
-          scrollTrigger: {
-            trigger: root,
-            start: "top 72%",
-          },
-        });
-      }
+    const ctx = gsap.context(() => {
+      applyDemoHeight(compactH());
+      gsap.set(frame, { clearProps: "transform,boxShadow" });
+      if (badge) gsap.set(badge, { opacity: 0.4 });
 
       if (prefersReduced) {
-        gsap.set(frame, {
-          width: "100%",
-          maxWidth: "100%",
-          paddingLeft: 16,
-          paddingRight: 16,
-        });
-        gsap.set(".demo-viewport", {
-          height: () => Math.min(window.innerHeight * 0.7, 640),
-        });
-        if (badge) gsap.set(badge, { opacity: 1, y: 0 });
+        applyDemoHeight(fullH());
+        if (badge) gsap.set(badge, { opacity: 1 });
         return;
       }
 
-      const compactWidth = () =>
-        Math.min(1152, Math.max(320, window.innerWidth - 48));
-      const fullWidth = () => Math.max(320, window.innerWidth - 24);
-      const compactHeight = () => (window.innerWidth < 768 ? 360 : 480);
-      const fullHeight = () =>
-        Math.min(
-          window.innerHeight * (window.innerWidth < 768 ? 0.62 : 0.78),
-          window.innerWidth < 768 ? 460 : 740,
-        );
+      gsap.fromTo(
+        "[data-studio-intro]",
+        { y: 24, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.75,
+          ease: "power3.out",
+          scrollTrigger: {
+            trigger: root,
+            start: "top 82%",
+            toggleActions: "play none none reverse",
+          },
+        },
+      );
 
-      gsap.set(frame, {
-        width: compactWidth(),
-        maxWidth: compactWidth(),
-        paddingLeft: 0,
-        paddingRight: 0,
-        borderRadius: 2,
-      });
-      gsap.set(".demo-viewport", { height: compactHeight() });
-      if (badge) gsap.set(badge, { opacity: 0, y: 12 });
+      const state = { h: compactH() };
 
       const tl = gsap.timeline({
-        defaults: { ease: "none" },
         scrollTrigger: {
           id: "studio-focus",
           trigger: pin,
           start: "top top+=72",
-          end: () => `+=${Math.round(window.innerHeight * 1.65)}`,
+          end: () => `+=${Math.round(window.innerHeight * 1.2)}`,
           pin: true,
-          scrub: 1,
+          scrub: 0.7,
           anticipatePin: 1,
           invalidateOnRefresh: true,
-          fastScrollEnd: true,
-          onRefreshInit: () => {
-            gsap.set(frame, {
-              width: compactWidth(),
-              maxWidth: compactWidth(),
-            });
-            gsap.set(".studio-demo-shell .demo-viewport", {
-              height: compactHeight(),
-            });
+          onRefresh: () => {
+            const st = ScrollTrigger.getById("studio-focus");
+            const p = st?.progress ?? 0;
+            const expand = Math.min(1, p / 0.45);
+            applyDemoHeight(gsap.utils.interpolate(compactH(), fullH(), expand));
           },
         },
       });
 
-      // Expand to full viewport feel
       tl.to(
-        frame,
+        state,
         {
-          width: fullWidth,
-          maxWidth: fullWidth,
+          h: fullH,
           duration: 1,
           ease: "power2.inOut",
+          onUpdate: () => applyDemoHeight(state.h),
         },
         0,
       )
-        .to(
-          ".studio-demo-shell .demo-viewport",
+        .fromTo(
+          frame,
+          { scale: 0.988, y: 10 },
           {
-            height: fullHeight,
-            duration: 1,
-            ease: "power2.inOut",
+            scale: 1,
+            y: 0,
+            duration: 0.8,
+            ease: "power2.out",
+            transformOrigin: "50% 0%",
           },
           0,
         )
-        .to(
+        .fromTo(
           frame,
+          { boxShadow: "0 0 0 rgba(0,0,0,0)" },
           {
-            boxShadow: "0 24px 80px rgba(0,0,0,0.28)",
-            duration: 0.7,
+            boxShadow: "0 18px 50px rgba(0,0,0,0.2)",
+            duration: 0.65,
             ease: "power1.out",
           },
-          0.15,
+          0.05,
         );
 
       if (badge) {
-        tl.to(
-          badge,
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.35,
-            ease: "power2.out",
-          },
-          0.4,
-        );
+        tl.to(badge, { opacity: 1, duration: 0.3 }, 0.2);
       }
 
-      // Hold full view so users can interact while scrolling through pin
-      tl.to({}, { duration: 1.35 });
-
-      // Soft settle (still full) — keeps polish without abrupt jump
-      tl.to(
-        frame,
-        {
-          boxShadow: "0 16px 48px rgba(0,0,0,0.18)",
-          duration: 0.4,
-          ease: "power1.inOut",
-        },
-        ">-0.2",
-      );
+      tl.to({}, { duration: 1.15 });
     }, root);
 
     const onResize = () => ScrollTrigger.refresh();
     window.addEventListener("resize", onResize);
+    const raf = requestAnimationFrame(() => ScrollTrigger.refresh());
 
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
       ctx.revert();
+      shell.style.removeProperty("--demo-h");
     };
   }, []);
 
+  // After tab swap, re-apply height onto the new .demo-viewport
   useEffect(() => {
-    const id = requestAnimationFrame(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const raf = requestAnimationFrame(() => {
       const st = ScrollTrigger.getById("studio-focus");
-      const frame = frameRef.current;
-      if (frame) {
-        const compact = window.innerWidth < 768 ? 360 : 480;
-        const full = Math.min(
-          window.innerHeight * (window.innerWidth < 768 ? 0.62 : 0.78),
-          window.innerWidth < 768 ? 460 : 740,
-        );
-        const progress = st?.progress ?? 0;
-        const expandProgress = Math.min(1, progress / 0.4);
-        const height = gsap.utils.interpolate(compact, full, expandProgress);
-        gsap.set(frame.querySelectorAll(".demo-viewport"), { height });
-      }
+      const expand = Math.min(1, (st?.progress ?? 0) / 0.45);
+      const h = gsap.utils.interpolate(compactH(), fullH(), expand);
+      shell.style.setProperty("--demo-h", `${Math.round(h)}px`);
+      shell.querySelectorAll<HTMLElement>(".demo-viewport").forEach((el) => {
+        el.style.height = `${Math.round(h)}px`;
+        el.style.minHeight = `${Math.round(h)}px`;
+        el.style.opacity = "1";
+        el.style.visibility = "visible";
+      });
       ScrollTrigger.refresh();
     });
-    return () => cancelAnimationFrame(id);
+    return () => cancelAnimationFrame(raf);
   }, [tab]);
 
   const active = tabs.find((t) => t.id === tab)!;
@@ -227,7 +199,7 @@ export default function InteractiveStudios() {
     <section
       id="studios"
       ref={rootRef}
-      className="scroll-mt-24 border-t border-[var(--border)] bg-[var(--bg-elevated)] pt-20 md:pt-28"
+      className="studio-section scroll-mt-24 overflow-x-clip border-t border-[var(--border)] bg-[var(--bg-elevated)] pt-20 md:pt-28"
     >
       <div className="mx-auto max-w-6xl px-6 md:px-8">
         <div data-studio-intro className="max-w-2xl">
@@ -238,12 +210,12 @@ export default function InteractiveStudios() {
             Expert in Photoshop, Illustrator &amp; video editing
           </h2>
           <p className="mt-4 text-[var(--fg-muted)]">
-            Keep scrolling — the studio opens to full view with a smooth GSAP
-            pin. Then zoom with Space + wheel and move with Space + drag.
+            Scroll to open a taller studio view. Use Space + wheel to zoom and
+            Space + drag to move, then download your result.
           </p>
         </div>
 
-        <div data-studio-tabs className="mt-10 flex flex-wrap gap-2">
+        <div className="mt-10 flex flex-wrap gap-2">
           {tabs.map((item) => (
             <MagneticButton
               key={item.id}
@@ -261,22 +233,22 @@ export default function InteractiveStudios() {
         <p className="mt-4 text-sm text-[var(--fg-muted)]">{active.value}</p>
       </div>
 
-      <div
-        ref={pinRef}
-        className="relative mt-8 flex w-screen max-w-[100vw] justify-center overflow-visible"
-        style={{ marginLeft: "calc(50% - 50vw)" }}
-      >
+      <div ref={pinRef} className="relative mt-8 w-full overflow-x-clip">
         <div
           ref={frameRef}
-          className="studio-frame relative will-change-[width,max-width,box-shadow]"
+          className="studio-frame mx-auto w-full max-w-6xl px-4 will-change-transform md:px-6"
         >
           <p
             ref={badgeRef}
             className="mb-3 text-center text-[11px] uppercase tracking-[0.22em] text-[var(--sage-bright)]"
           >
-            Full studio · Space + wheel zoom · Space + drag move
+            Studio view · Space + wheel zoom · Space + drag move
           </p>
-          <div className="studio-demo-shell">
+          <div
+            ref={shellRef}
+            className="studio-demo-shell min-h-[420px]"
+            style={{ ["--demo-h" as string]: "380px" }}
+          >
             {tab === "photoshop" ? <PhotoshopDemo /> : null}
             {tab === "illustrator" ? <IllustratorDemo /> : null}
             {tab === "premiere" ? <PremiereDemo /> : null}
@@ -284,7 +256,7 @@ export default function InteractiveStudios() {
         </div>
       </div>
 
-      <div className="h-16 md:h-24" aria-hidden />
+      <div className="h-20 md:h-28" aria-hidden />
     </section>
   );
 }

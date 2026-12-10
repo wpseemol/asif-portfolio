@@ -94,7 +94,7 @@ export default function PhotoshopDemo() {
 
   const getFitScale = useCallback((img: HTMLImageElement) => {
     const maxW = viewportRef.current?.clientWidth || 640;
-    const maxH = 420;
+    const maxH = Math.max(280, viewportRef.current?.clientHeight || 380);
     return Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight, 1);
   }, []);
 
@@ -618,7 +618,7 @@ export default function PhotoshopDemo() {
           <div className="relative bg-[#001018] p-3 md:p-4">
             <div
               ref={viewportRef}
-              className={`demo-viewport relative h-[360px] overflow-hidden border border-white/10 bg-[#00080e] ${cursorClass} ${spaceHeld ? "cursor-grab active:cursor-grabbing" : ""}`}
+              className={`demo-viewport relative h-[var(--demo-h,380px)] min-h-[280px] overflow-hidden border border-white/10 bg-[#00080e] ${cursorClass} ${spaceHeld ? "cursor-grab active:cursor-grabbing" : ""}`}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}

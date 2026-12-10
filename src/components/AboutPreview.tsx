@@ -42,7 +42,7 @@ export default function AboutPreview() {
     >
       <div
         aria-hidden
-        className="pointer-events-none absolute -left-24 top-1/2 size-72 -translate-y-1/2 rounded-full bg-[var(--sage)]/20 blur-3xl"
+        className="pointer-events-none absolute left-0 top-1/2 size-72 -translate-x-1/3 -translate-y-1/2 rounded-full bg-[var(--sage)]/20 blur-3xl"
       />
       <div className="relative mx-auto grid max-w-6xl gap-12 px-6 md:grid-cols-[0.9fr_1.1fr] md:gap-16 md:px-8">
         <div data-about>

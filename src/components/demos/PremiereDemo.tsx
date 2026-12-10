@@ -175,15 +175,15 @@ export default function PremiereDemo() {
 
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
         <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1.15fr_0.85fr]">
-          <div className="relative min-h-[260px] bg-[#05051a] p-4 md:min-h-[320px]">
-            <div className="demo-viewport overflow-hidden rounded-sm border border-white/10 bg-black">
+          <div className="relative bg-[#05051a] p-4">
+            <div className="demo-viewport h-[var(--demo-h,380px)] min-h-[280px] overflow-hidden rounded-sm border border-white/10 bg-black">
               <video
                 ref={videoRef}
                 src={stockVideo.src}
                 poster={stockVideo.poster}
                 playsInline
                 preload="metadata"
-                className="aspect-video w-full object-cover"
+                className="h-full w-full object-cover"
               />
             </div>
             <p className="mt-2 text-[10px] uppercase tracking-[0.18em] text-white/40">
