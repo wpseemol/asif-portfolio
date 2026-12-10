@@ -59,9 +59,9 @@ const GLASS_AMBER = [0xf0d4a8, 0xe8c89a, 0xd4b07a, 0xf5e0b8];
 
 /** On-screen population stays in this band (random each time, not fixed) */
 const POP_MIN = 20;
-const POP_MAX = 30;
-/** Headroom for click-spawn bursts above the display band */
-const MAX_COUNT = 40;
+const POP_MAX = 150;
+/** Instanced capacity — must cover the high end + click bursts */
+const MAX_COUNT = 170;
 const MAX_ICONS = ICON_SRCS.length;
 const MAX_DROPLETS = 96;
 const MAX_BLAST_RINGS = 12;
@@ -277,9 +277,9 @@ export default function GravityBackground() {
       let frame = 0;
       let lastAutoBoomAt = 0;
       let iconCount = 0;
-      // Random target in 20–30; re-rolls over time so it isn't always the same
+      // Random target in 20–150; re-rolls over time so it isn't always the same
       let populationTarget = prefersReduced
-        ? Math.min(16, randomPopCount())
+        ? Math.min(40, randomPopCount())
         : randomPopCount();
       let pointerWX = 0;
       let pointerWY = 0;
@@ -711,11 +711,11 @@ export default function GravityBackground() {
         }
       };
 
-      // First paint: random 20–30 bubbles (not 50–60)
+      // First paint: random 20–150 bubbles
       const seed = populationTarget;
       for (let i = 0; i < seed; i++) {
         // Prefer a few larger bubbles early so icons have hosts
-        const forceLarge = i < Math.min(8, seed);
+        const forceLarge = i < Math.min(12, seed);
         spawnBubble({
           nx: Math.random(),
           ny: 0.3 + Math.random() * 0.7,
@@ -912,23 +912,27 @@ export default function GravityBackground() {
           if (oldest) {
             boom(oldest);
             lastAutoBoomAt = now;
-            // Occasionally pick a new 20–30 target after a blast
-            if (Math.random() < 0.4) {
+            // Occasionally pick a new 20–150 target after a blast
+            if (Math.random() < 0.35) {
               populationTarget = prefersReduced
-                ? Math.min(16, randomPopCount())
+                ? Math.min(40, randomPopCount())
                 : randomPopCount();
             }
           }
         }
 
-        // When below target, create again from the top up to a random 20–30
+        // When below target, refill from the top (batch if far under)
         const living = aliveCount();
         if (living < populationTarget && freeSlots.length > 0) {
-          spawnBubble({
-            impulse: true,
-            fromTop: true,
-            nx: 0.08 + Math.random() * 0.84,
-          });
+          const deficit = populationTarget - living;
+          const batch = Math.min(deficit, freeSlots.length, deficit > 20 ? 8 : 3);
+          for (let i = 0; i < batch; i++) {
+            spawnBubble({
+              impulse: true,
+              fromTop: true,
+              nx: 0.08 + Math.random() * 0.84,
+            });
+          }
         }
 
         for (let i = droplets.length - 1; i >= 0; i--) {
