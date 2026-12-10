@@ -77,10 +77,10 @@ const GLASS_CLEAR = [0xf2f8fc, 0xe8f4fa, 0xdceef6, 0xf8fcfe, 0xe0f0f8];
 const GLASS_AMBER = [0xf0d4a8, 0xe8c89a, 0xd4b07a, 0xf5e0b8];
 
 /** On-screen population stays in this band (random each time, not fixed) */
-const POP_MIN = 20;
-const POP_MAX = 150;
+const POP_MIN = 15;
+const POP_MAX = 80;
 /** Instanced capacity — must cover the high end + click bursts */
-const MAX_COUNT = 170;
+const MAX_COUNT = 100;
 const MAX_ICONS = ICON_SRCS.length;
 const MAX_DROPLETS = 96;
 const MAX_BLAST_RINGS = 12;
@@ -341,9 +341,9 @@ export default function GravityBackground() {
       let lastAutoBoomAt = 0;
       let lastShotAt = 0;
       let iconCount = 0;
-      // Random target in 20–150; re-rolls over time so it isn't always the same
+      // Random target in 15–80; re-rolls over time so it isn't always the same
       let populationTarget = prefersReduced
-        ? Math.min(40, randomPopCount())
+        ? Math.min(28, randomPopCount())
         : randomPopCount();
       let pointerWX = 0;
       let pointerWY = 0;
@@ -1291,10 +1291,10 @@ export default function GravityBackground() {
           if (oldest) {
             boom(oldest);
             lastAutoBoomAt = now;
-            // Occasionally pick a new 20–150 target after a blast
+            // Occasionally pick a new 15–80 target after a blast
             if (Math.random() < 0.35) {
               populationTarget = prefersReduced
-                ? Math.min(40, randomPopCount())
+                ? Math.min(28, randomPopCount())
                 : randomPopCount();
             }
           }
