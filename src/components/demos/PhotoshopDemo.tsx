@@ -1186,28 +1186,91 @@ export default function PhotoshopDemo({ switcher }: Props) {
     next.src = cutout.toDataURL("image/png");
   };
 
+  const commitText = useCallback(() => {
+    const canvas = canvasRef.current;
+    const img = sourceRef.current;
+    const layer = textLayerRef.current;
+    if (!canvas || !img || !layer.active || !layer.content.trim()) {
+      setHint("Add text first · Type tool + Character panel");
+      return;
+    }
+    pushHistory();
+    const fit = getFitScale(img);
+    const out = document.createElement("canvas");
+    out.width = img.naturalWidth;
+    out.height = img.naturalHeight;
+    const octx = out.getContext("2d");
+    if (!octx) return;
+    // Bake current grade + live text into the pixel layer
+    paintBase(octx, out.width, out.height);
+    const scale = fit > 0 ? 1 / fit : 1;
+    const baked: TextLayer = {
+      ...layer,
+      x: layer.x * scale,
+      y: layer.y * scale,
+      size: Math.max(10, Math.round(layer.size * scale)),
+    };
+    paintTextLayer(octx, baked, { box: false });
+    const next = new Image();
+    next.onload = () => {
+      sourceRef.current = next;
+      setTextLayer((prev) => ({ ...prev, active: false }));
+      setHasImage(true);
+      setCropped(false);
+      setBgRemoved(false);
+      setPaletteId("original");
+      setBrightness(0);
+      setContrast(0);
+      initImageView(next);
+      setHint("Text committed · Ctrl+Z to undo");
+      requestDraw();
+    };
+    next.src = out.toDataURL("image/png");
+  }, [
+    getFitScale,
+    initImageView,
+    paintBase,
+    paintTextLayer,
+    pushHistory,
+    requestDraw,
+  ]);
+
   const selectTool = (id: string) => {
     setTool(id);
     const img = sourceRef.current;
+    const canvas = canvasRef.current;
     // Auto crop only when Crop tool is selected — never leave crop “always on”
     if (id === "crop") {
       if (img) {
-        // Allow another crop pass on an already-cropped image
         setCropped(false);
-        const ratio = CROP_PRESETS.crop ?? 0.72;
+        const ratio = cropRatio || CROP_PRESETS.crop || 0.72;
         setCrop(makeAutoCrop(img, ratio));
       }
-      setHint("Crop ✓ · drag handles · Apply crop when ready");
+      setHint("Crop ✓ · settings on the right · Apply when ready");
     } else if (id === "move") {
-      setHint("Move ✓ · drag to reposition image");
+      setHint("Move ✓ · drag to reposition · options on the right");
     } else if (id === "pan") {
       setHint("Pan ✓ · drag canvas view (Space also pans)");
     } else if (id === "zoom") {
       setHint("Zoom ✓ · click/wheel in · Alt = zoom out");
+    } else if (id === "type") {
+      if (img && canvas && !textLayerRef.current.active) {
+        setTextLayer((prev) => ({
+          ...prev,
+          active: true,
+          content: prev.content || "Your text",
+          x: canvas.width / 2,
+          y: Math.max(24, canvas.height * 0.18),
+        }));
+      }
+      setHint("Type ✓ · Character panel on the right · click canvas to place");
+      queueMicrotask(() => textInputRef.current?.focus());
     } else if (id === "brush" || id === "eraser") {
-      setHint(`${id} · demo mode · use Move / Pan / Crop for edits`);
+      setHint(`${id} ✓ · size & opacity on the right panel`);
+    } else if (id === "eyedropper") {
+      setHint("Eyedropper ✓ · click image to sample color");
     } else {
-      setHint(`${id} · Ctrl zoom in · Alt zoom out`);
+      setHint(`${id} · options on the right panel`);
     }
   };
 
@@ -1225,11 +1288,27 @@ export default function PhotoshopDemo({ switcher }: Props) {
       ? "cursor-move"
       : tool === "zoom"
         ? ""
-        : tool === "brush" || tool === "eraser"
-          ? "cursor-crosshair"
-          : tool === "crop" && !cropped
+        : tool === "type"
+          ? "cursor-text"
+          : tool === "brush" || tool === "eraser" || tool === "eyedropper"
             ? "cursor-crosshair"
-            : "cursor-default";
+            : tool === "crop" && !cropped
+              ? "cursor-crosshair"
+              : "cursor-default";
+
+  const toolTitle =
+    (
+      {
+        move: "Move tool",
+        crop: "Crop tool",
+        brush: "Brush tool",
+        eraser: "Eraser tool",
+        eyedropper: "Eyedropper",
+        type: "Type tool",
+        pan: "Pan tool",
+        zoom: "Zoom tool",
+      } as Record<string, string>
+    )[tool] ?? "Tool";
 
   const openDocFromStock = (stockId: string, label: string) => {
     const photo = stockPhotos.find((p) => p.id === stockId);
@@ -1583,7 +1662,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
             active={tool}
             onSelect={selectTool}
           />
-          <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
+          <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_220px]">
             <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-[#001018] p-2 md:p-3">
               {allMinimized || activeDoc?.minimized ? (
                 <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-white/10 bg-[#00080e] text-center">
@@ -1662,105 +1741,397 @@ export default function PhotoshopDemo({ switcher }: Props) {
 
             <aside className="demo-inspector-panel border-t border-white/10 bg-black/35 lg:border-l lg:border-t-0">
               <SoftScrollPanel accent="#31a8ff" className="p-4">
-              <div className="space-y-5">
-              <div>
-                <p className="text-[11px] uppercase tracking-[0.22em] text-[#31a8ff]/80">
-                  Color palettes
-                </p>
-                <ul className="mt-3 space-y-2">
-                  {photoPalettes.map((palette) => (
-                    <li key={palette.id}>
+                <div className="space-y-5">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.2em] text-white/40">
+                      Options
+                    </p>
+                    <p className="mt-1 text-sm font-medium text-[#31a8ff]">
+                      {toolTitle}
+                    </p>
+                  </div>
+
+                  {tool === "type" ? (
+                    <div className="space-y-4 border border-[#31a8ff]/35 bg-[#031018] p-3">
+                      <p className="text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]">
+                        Character
+                      </p>
+                      <label className="block text-[11px] uppercase tracking-[0.16em] text-white/55">
+                        Text
+                        <textarea
+                          ref={textInputRef}
+                          value={textLayer.content}
+                          rows={3}
+                          onChange={(e) =>
+                            setTextLayer((prev) => ({
+                              ...prev,
+                              active: true,
+                              content: e.target.value.slice(0, 120),
+                            }))
+                          }
+                          className="mt-2 w-full resize-none border border-white/15 bg-black/30 px-2.5 py-2 text-sm text-white outline-none focus:border-[#31a8ff]"
+                          placeholder="Type here…"
+                        />
+                      </label>
+                      <label className="block text-[11px] uppercase tracking-[0.16em] text-white/55">
+                        Size {textLayer.size}px
+                        <input
+                          type="range"
+                          min={14}
+                          max={96}
+                          value={textLayer.size}
+                          onChange={(e) =>
+                            setTextLayer((prev) => ({
+                              ...prev,
+                              size: Number(e.target.value),
+                              active: true,
+                            }))
+                          }
+                          className="mt-2 w-full accent-[#31a8ff]"
+                        />
+                      </label>
+                      <label className="block text-[11px] uppercase tracking-[0.16em] text-white/55">
+                        Color
+                        <span className="mt-2 flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={textLayer.color}
+                            onChange={(e) =>
+                              setTextLayer((prev) => ({
+                                ...prev,
+                                color: e.target.value,
+                                active: true,
+                              }))
+                            }
+                            className="h-8 w-10 cursor-pointer border border-white/15 bg-transparent"
+                          />
+                          <span className="font-mono text-[11px] text-white/70">
+                            {textLayer.color}
+                          </span>
+                        </span>
+                      </label>
+                      <div>
+                        <p className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                          Weight
+                        </p>
+                        <div className="mt-2 grid grid-cols-2 gap-1.5">
+                          {(["normal", "bold"] as const).map((w) => (
+                            <button
+                              key={w}
+                              type="button"
+                              onClick={() =>
+                                setTextLayer((prev) => ({
+                                  ...prev,
+                                  weight: w,
+                                  active: true,
+                                }))
+                              }
+                              className={`px-2 py-1.5 text-[11px] capitalize ${
+                                textLayer.weight === w
+                                  ? "bg-[#31a8ff] text-[#041018]"
+                                  : "border border-white/15 text-white/75"
+                              }`}
+                            >
+                              {w}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                          Align
+                        </p>
+                        <div className="mt-2 grid grid-cols-3 gap-1.5">
+                          {(["left", "center", "right"] as const).map((a) => (
+                            <button
+                              key={a}
+                              type="button"
+                              onClick={() =>
+                                setTextLayer((prev) => ({
+                                  ...prev,
+                                  align: a,
+                                  active: true,
+                                }))
+                              }
+                              className={`px-1 py-1.5 text-[10px] uppercase tracking-wide ${
+                                textLayer.align === a
+                                  ? "bg-[#31a8ff] text-[#041018]"
+                                  : "border border-white/15 text-white/75"
+                              }`}
+                            >
+                              {a}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (palette.id !== paletteId) pushHistory();
-                          setPaletteId(palette.id);
-                          // Original also clears brightness / contrast
-                          if (palette.id === "original") {
-                            setBrightness(0);
-                            setContrast(0);
-                            setHint("Original · brightness & contrast reset");
-                          }
-                        }}
-                        className={`w-full border px-3 py-2 text-left ${
-                          paletteId === palette.id
-                            ? "border-[#31a8ff] bg-[#31a8ff]/15"
-                            : "border-white/10"
-                        }`}
+                        onClick={commitText}
+                        disabled={!textLayer.active || !textLayer.content.trim()}
+                        className="w-full border border-[#31a8ff]/60 bg-[#31a8ff]/15 px-3 py-2 text-[11px] uppercase tracking-wider text-[#31a8ff] disabled:opacity-40"
                       >
-                        <span className="block text-sm">{palette.name}</span>
-                        <span className="mt-1.5 flex gap-1">
-                          {palette.swatches.map((c) => (
-                            <span
-                              key={c}
-                              className="size-3.5 rounded-sm border border-white/20"
-                              style={{ background: c }}
-                            />
-                          ))}
-                        </span>
+                        Commit text
                       </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                      <p className="text-[10px] leading-relaxed text-white/45">
+                        Click canvas to place · drag box to move · Commit bakes
+                        text into the photo
+                      </p>
+                    </div>
+                  ) : null}
 
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
-                  Adjust
-                </p>
-                <button
-                  type="button"
-                  onClick={resetAdjustments}
-                  className="border border-white/15 px-2 py-1 text-[10px] uppercase tracking-wider text-white/60 hover:border-[#31a8ff]/50 hover:text-[#31a8ff]"
-                >
-                  Reset
-                </button>
-              </div>
-              <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
-                Brightness {brightness}
-                <input
-                  type="range"
-                  min={-40}
-                  max={40}
-                  value={brightness}
-                  onPointerDown={() => pushHistory()}
-                  onChange={(e) => setBrightness(Number(e.target.value))}
-                  className="mt-2 w-full accent-[#31a8ff]"
-                />
-              </label>
-              <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
-                Contrast {contrast}
-                <input
-                  type="range"
-                  min={-40}
-                  max={40}
-                  value={contrast}
-                  onPointerDown={() => pushHistory()}
-                  onChange={(e) => setContrast(Number(e.target.value))}
-                  className="mt-2 w-full accent-[#31a8ff]"
-                />
-              </label>
+                  {tool === "crop" ? (
+                    <div className="space-y-3">
+                      <p className="text-[11px] uppercase tracking-[0.18em] text-white/55">
+                        Crop size
+                      </p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          { label: "Loose", r: 0.9 },
+                          { label: "Medium", r: 0.72 },
+                          { label: "Tight", r: 0.55 },
+                        ].map((opt) => (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() => {
+                              setCropRatio(opt.r);
+                              const img = sourceRef.current;
+                              if (img) {
+                                setCropped(false);
+                                setCrop(makeAutoCrop(img, opt.r));
+                              }
+                            }}
+                            className={`px-1 py-1.5 text-[10px] uppercase tracking-wide ${
+                              Math.abs(cropRatio - opt.r) < 0.01
+                                ? "bg-[#31a8ff] text-[#041018]"
+                                : "border border-white/15 text-white/75"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[10px] text-white/45">
+                        Drag the frame · Apply crop in the top bar
+                      </p>
+                    </div>
+                  ) : null}
 
-              <div className="border border-white/10 bg-black/25 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-[0.18em] text-[#31a8ff]/70">
-                  Tools check
-                </p>
-                <ul className="mt-2 space-y-1 text-[11px] text-white/60">
-                  <li className={tool === "move" ? "text-[#31a8ff]" : ""}>
-                    Move · drag image {tool === "move" ? "●" : "○"}
-                  </li>
-                  <li className={tool === "crop" ? "text-[#31a8ff]" : ""}>
-                    Crop · handles + Apply {tool === "crop" ? "●" : "○"}
-                  </li>
-                  <li className={tool === "pan" ? "text-[#31a8ff]" : ""}>
-                    Pan · drag view / Space {tool === "pan" ? "●" : "○"}
-                  </li>
-                  <li className={tool === "zoom" ? "text-[#31a8ff]" : ""}>
-                    Zoom · Alt = out {tool === "zoom" ? "●" : "○"}
-                  </li>
-                </ul>
-              </div>
-              </div>
+                  {tool === "brush" || tool === "eraser" ? (
+                    <div className="space-y-3">
+                      <label className="block text-[11px] uppercase tracking-[0.16em] text-white/55">
+                        Size {brushSize}px
+                        <input
+                          type="range"
+                          min={4}
+                          max={64}
+                          value={brushSize}
+                          onChange={(e) => setBrushSize(Number(e.target.value))}
+                          className="mt-2 w-full accent-[#31a8ff]"
+                        />
+                      </label>
+                      <label className="block text-[11px] uppercase tracking-[0.16em] text-white/55">
+                        Opacity {brushOpacity}%
+                        <input
+                          type="range"
+                          min={10}
+                          max={100}
+                          value={brushOpacity}
+                          onChange={(e) =>
+                            setBrushOpacity(Number(e.target.value))
+                          }
+                          className="mt-2 w-full accent-[#31a8ff]"
+                        />
+                      </label>
+                      {tool === "brush" ? (
+                        <label className="block text-[11px] uppercase tracking-[0.16em] text-white/55">
+                          Color
+                          <span className="mt-2 flex items-center gap-2">
+                            <input
+                              type="color"
+                              value={brushColor}
+                              onChange={(e) => setBrushColor(e.target.value)}
+                              className="h-8 w-10 cursor-pointer border border-white/15 bg-transparent"
+                            />
+                            <span className="font-mono text-[11px] text-white/70">
+                              {brushColor}
+                            </span>
+                          </span>
+                        </label>
+                      ) : null}
+                      <p className="text-[10px] text-white/45">
+                        Demo brush settings — use Type / Crop / Adjust for real
+                        edits
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {tool === "eyedropper" ? (
+                    <div className="space-y-3">
+                      <p className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                        Sampled
+                      </p>
+                      <div className="flex items-center gap-3 border border-white/10 bg-black/30 px-3 py-2">
+                        <span
+                          className="size-8 border border-white/20"
+                          style={{ background: sampleColor }}
+                        />
+                        <span className="font-mono text-sm text-white/80">
+                          {sampleColor}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-white/45">
+                        Click the photo to sample · feeds Brush & Type color
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {tool === "move" ? (
+                    <div className="space-y-2 text-[11px] text-white/60">
+                      <p>Drag on the canvas to reposition the image.</p>
+                      <p>Hold Space for temporary move from any tool.</p>
+                      <button
+                        type="button"
+                        onClick={centerView}
+                        className="mt-1 border border-white/15 px-2 py-1.5 text-[10px] uppercase tracking-wider text-[#31a8ff]"
+                      >
+                        Center image
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {tool === "pan" ? (
+                    <div className="space-y-2 text-[11px] text-white/60">
+                      <p>Drag to pan the view (not the pixels).</p>
+                      <p>Middle-mouse or Space also pans.</p>
+                    </div>
+                  ) : null}
+
+                  {tool === "zoom" ? (
+                    <div className="space-y-3">
+                      <p className="text-[11px] text-white/60">
+                        Click to zoom in · Alt/Shift click to zoom out
+                      </p>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => zoomByStep(-1)}
+                          className="flex-1 border border-white/15 py-1.5 text-sm text-[#31a8ff]"
+                        >
+                          −
+                        </button>
+                        <button
+                          type="button"
+                          onClick={fitView}
+                          className="flex-[1.4] border border-white/15 py-1.5 font-mono text-xs text-white/80"
+                        >
+                          {actualPercent}%
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => zoomByStep(1)}
+                          className="flex-1 border border-white/15 py-1.5 text-sm text-[#31a8ff]"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={fitView}
+                        className="w-full border border-white/15 py-1.5 text-[10px] uppercase tracking-wider text-white/60"
+                      >
+                        Fit to view
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {tool === "move" || tool === "brush" || tool === "type" ? (
+                    <>
+                      <div>
+                        <p className="text-[11px] uppercase tracking-[0.22em] text-[#31a8ff]/80">
+                          Color palettes
+                        </p>
+                        <ul className="mt-3 space-y-2">
+                          {photoPalettes.map((palette) => (
+                            <li key={palette.id}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (palette.id !== paletteId) pushHistory();
+                                  setPaletteId(palette.id);
+                                  if (palette.id === "original") {
+                                    setBrightness(0);
+                                    setContrast(0);
+                                    setHint(
+                                      "Original · brightness & contrast reset",
+                                    );
+                                  }
+                                }}
+                                className={`w-full border px-3 py-2 text-left ${
+                                  paletteId === palette.id
+                                    ? "border-[#31a8ff] bg-[#31a8ff]/15"
+                                    : "border-white/10"
+                                }`}
+                              >
+                                <span className="block text-sm">
+                                  {palette.name}
+                                </span>
+                                <span className="mt-1.5 flex gap-1">
+                                  {palette.swatches.map((c) => (
+                                    <span
+                                      key={c}
+                                      className="size-3.5 rounded-sm border border-white/20"
+                                      style={{ background: c }}
+                                    />
+                                  ))}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
+                          Adjust
+                        </p>
+                        <button
+                          type="button"
+                          onClick={resetAdjustments}
+                          className="border border-white/15 px-2 py-1 text-[10px] uppercase tracking-wider text-white/60 hover:border-[#31a8ff]/50 hover:text-[#31a8ff]"
+                        >
+                          Reset
+                        </button>
+                      </div>
+                      <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
+                        Brightness {brightness}
+                        <input
+                          type="range"
+                          min={-40}
+                          max={40}
+                          value={brightness}
+                          onPointerDown={() => pushHistory()}
+                          onChange={(e) =>
+                            setBrightness(Number(e.target.value))
+                          }
+                          className="mt-2 w-full accent-[#31a8ff]"
+                        />
+                      </label>
+                      <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
+                        Contrast {contrast}
+                        <input
+                          type="range"
+                          min={-40}
+                          max={40}
+                          value={contrast}
+                          onPointerDown={() => pushHistory()}
+                          onChange={(e) => setContrast(Number(e.target.value))}
+                          className="mt-2 w-full accent-[#31a8ff]"
+                        />
+                      </label>
+                    </>
+                  ) : null}
+                </div>
               </SoftScrollPanel>
             </aside>
           </div>
