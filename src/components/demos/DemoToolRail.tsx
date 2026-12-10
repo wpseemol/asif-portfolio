@@ -115,6 +115,11 @@ export const photoshopToolGroups: ToolGroup[] = [
     ],
   },
   {
+    id: "type",
+    label: "Type",
+    tools: [{ id: "type", label: "Type", icon: iconType }],
+  },
+  {
     id: "view",
     label: "View",
     tools: [

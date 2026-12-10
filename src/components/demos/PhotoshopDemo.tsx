@@ -27,6 +27,29 @@ import {
 
 type CropRect = { x: number; y: number; w: number; h: number };
 
+type TextLayer = {
+  content: string;
+  size: number;
+  color: string;
+  weight: "normal" | "bold";
+  align: "left" | "center" | "right";
+  /** Canvas-space anchor (pixels) */
+  x: number;
+  y: number;
+  active: boolean;
+};
+
+const DEFAULT_TEXT: TextLayer = {
+  content: "Your text",
+  size: 42,
+  color: "#ffffff",
+  weight: "bold",
+  align: "center",
+  x: 0,
+  y: 0,
+  active: false,
+};
+
 type PsSnap = {
   imageDataUrl: string;
   stockId: string;
@@ -73,11 +96,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const docSeqRef = useRef(1);
   const drawRef = useRef<() => void>(() => {});
   const dragRef = useRef<{
-    mode: "move" | "draw" | "pan" | null;
+    mode: "move" | "draw" | "pan" | "text" | null;
     startX: number;
     startY: number;
     origin: CropRect;
     panOrigin: { x: number; y: number };
+    textOrigin?: { x: number; y: number };
   }>({
     mode: null,
     startX: 0,
@@ -85,6 +109,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
     origin: { x: 0, y: 0, w: 0, h: 0 },
     panOrigin: { x: 0, y: 0 },
   });
+  const textInputRef = useRef<HTMLTextAreaElement>(null);
+  const textLayerRef = useRef<TextLayer>(DEFAULT_TEXT);
 
   const [hasImage, setHasImage] = useState(false);
   const [paletteId, setPaletteId] = useState("cinematic");
@@ -101,6 +127,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
   );
   const [bgRemoved, setBgRemoved] = useState(false);
   const [tool, setTool] = useState("move");
+  const [textLayer, setTextLayer] = useState<TextLayer>(DEFAULT_TEXT);
+  const [brushSize, setBrushSize] = useState(18);
+  const [brushOpacity, setBrushOpacity] = useState(80);
+  const [brushColor, setBrushColor] = useState("#31a8ff");
+  const [sampleColor, setSampleColor] = useState("#31a8ff");
+  const [cropRatio, setCropRatio] = useState(0.72);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const historyRef = useRef<PsSnap[]>([]);
@@ -129,6 +161,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
   useEffect(() => {
     panRef.current = pan;
   }, [pan]);
+  useEffect(() => {
+    textLayerRef.current = textLayer;
+  }, [textLayer]);
 
   const captureSnap = useCallback((): PsSnap | null => {
     const img = sourceRef.current;
@@ -436,6 +471,54 @@ export default function PhotoshopDemo({ switcher }: Props) {
     [getFitScale],
   );
 
+  const paintTextLayer = useCallback(
+    (
+      ctx: CanvasRenderingContext2D,
+      layer: TextLayer,
+      opts?: { box?: boolean },
+    ) => {
+      if (!layer.active || !layer.content.trim()) return;
+      const lines = layer.content.split("\n").slice(0, 6);
+      const size = Math.max(10, layer.size);
+      ctx.save();
+      ctx.font = `${layer.weight} ${size}px "Segoe UI", system-ui, sans-serif`;
+      ctx.fillStyle = layer.color;
+      ctx.textAlign = layer.align;
+      ctx.textBaseline = "top";
+      const lineH = size * 1.2;
+      lines.forEach((line, i) => {
+        ctx.fillText(line, layer.x, layer.y + i * lineH);
+      });
+      if (opts?.box) {
+        let maxW = 0;
+        for (const line of lines) {
+          maxW = Math.max(maxW, ctx.measureText(line || " ").width);
+        }
+        const boxH = Math.max(lineH, lines.length * lineH);
+        const pad = 6;
+        let bx = layer.x;
+        if (layer.align === "center") bx = layer.x - maxW / 2;
+        else if (layer.align === "right") bx = layer.x - maxW;
+        ctx.strokeStyle = "#31a8ff";
+        ctx.lineWidth = Math.max(1, 1.5 / zoomRef.current);
+        ctx.setLineDash([4 / zoomRef.current, 3 / zoomRef.current]);
+        ctx.strokeRect(bx - pad, layer.y - pad, maxW + pad * 2, boxH + pad * 2);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#31a8ff";
+        const hs = Math.max(4, 6 / zoomRef.current);
+        ctx.fillRect(bx - pad - hs / 2, layer.y - pad - hs / 2, hs, hs);
+        ctx.fillRect(
+          bx + maxW + pad - hs / 2,
+          layer.y + boxH + pad - hs / 2,
+          hs,
+          hs,
+        );
+      }
+      ctx.restore();
+    },
+    [],
+  );
+
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     const img = sourceRef.current;
@@ -456,6 +539,10 @@ export default function PhotoshopDemo({ switcher }: Props) {
     canvas.height = h;
     paintBase(ctx, w, h);
 
+    paintTextLayer(ctx, textLayer, {
+      box: tool === "type" && textLayer.active,
+    });
+
     // Crop overlay only while Crop tool is active (not Move / Hand / etc.)
     if (crop && !cropped && tool === "crop") {
       ctx.save();
@@ -466,6 +553,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       ctx.rect(crop.x, crop.y, crop.w, crop.h);
       ctx.clip();
       paintBase(ctx, w, h);
+      paintTextLayer(ctx, textLayer, { box: false });
       ctx.restore();
       ctx.strokeStyle = "#31a8ff";
       ctx.lineWidth = Math.max(1, 2 / zoomRef.current);
@@ -481,7 +569,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
         ctx.fillRect(hx - handle / 2, hy - handle / 2, handle, handle);
       }
     }
-  }, [crop, cropped, paintBase, getFitScale, tool]);
+  }, [crop, cropped, paintBase, paintTextLayer, getFitScale, textLayer, tool]);
 
   useEffect(() => {
     drawRef.current = draw;
@@ -827,9 +915,74 @@ export default function PhotoshopDemo({ switcher }: Props) {
       return;
     }
 
-    // Brush / eraser — not implemented as paint; keep canvas interactive via Move
-    if (tool === "brush" || tool === "eraser" || tool === "eyedropper") {
-      setHint(`${tool} · preview mode · switch to Move, Crop, or Pan`);
+    // Type tool — place or drag text
+    if (tool === "type") {
+      const { x, y } = pointerPos(e);
+      const layer = textLayerRef.current;
+      if (!layer.active) {
+        setTextLayer({
+          ...DEFAULT_TEXT,
+          ...layer,
+          content: layer.content || "Your text",
+          active: true,
+          x,
+          y,
+        });
+        setHint("Type · edit Character panel · drag to move · Commit to bake");
+        queueMicrotask(() => textInputRef.current?.focus());
+        return;
+      }
+      // Hit-test near text box for drag
+      const near =
+        Math.abs(x - layer.x) < 80 + layer.size &&
+        y >= layer.y - 12 &&
+        y <= layer.y + layer.size * 1.2 * 4 + 24;
+      if (near) {
+        dragRef.current = {
+          mode: "text",
+          startX: x,
+          startY: y,
+          origin: crop ?? { x: 0, y: 0, w: 0, h: 0 },
+          panOrigin: { ...panRef.current },
+          textOrigin: { x: layer.x, y: layer.y },
+        };
+        viewport.setPointerCapture(e.pointerId);
+        return;
+      }
+      setTextLayer((prev) => ({ ...prev, x, y, active: true }));
+      queueMicrotask(() => textInputRef.current?.focus());
+      return;
+    }
+
+    // Eyedropper — sample canvas color into Character / Brush color
+    if (tool === "eyedropper") {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const { x, y } = pointerPos(e);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const px = Math.max(0, Math.min(canvas.width - 1, Math.floor(x)));
+      const py = Math.max(0, Math.min(canvas.height - 1, Math.floor(y)));
+      try {
+        const d = ctx.getImageData(px, py, 1, 1).data;
+        const hex = `#${[d[0], d[1], d[2]]
+          .map((n) => n.toString(16).padStart(2, "0"))
+          .join("")}`;
+        setSampleColor(hex);
+        setBrushColor(hex);
+        setTextLayer((prev) => ({ ...prev, color: hex }));
+        setHint(`Eyedropper · sampled ${hex}`);
+      } catch {
+        setHint("Eyedropper · could not sample");
+      }
+      return;
+    }
+
+    // Brush / eraser — settings live in the right panel (demo strokes)
+    if (tool === "brush" || tool === "eraser") {
+      setHint(
+        `${tool} · size ${brushSize} · adjust settings on the right panel`,
+      );
       return;
     }
 
@@ -889,6 +1042,16 @@ export default function PhotoshopDemo({ switcher }: Props) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const { x, y } = pointerPos(e);
+
+    if (drag.mode === "text" && drag.textOrigin) {
+      setTextLayer((prev) => ({
+        ...prev,
+        x: drag.textOrigin!.x + (x - drag.startX),
+        y: drag.textOrigin!.y + (y - drag.startY),
+      }));
+      return;
+    }
+
     if (drag.mode === "move") {
       const dx = x - drag.startX;
       const dy = y - drag.startY;
