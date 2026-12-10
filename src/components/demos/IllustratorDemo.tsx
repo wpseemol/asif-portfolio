@@ -2,12 +2,15 @@
 
 import { useMemo, useRef, useState } from "react";
 import MagneticButton from "@/components/MagneticButton";
+import DemoEditorSwitch, {
+  type DemoTab,
+} from "@/components/demos/DemoEditorSwitch";
 import {
   DemoServiceAside,
   DemoServiceBottom,
 } from "@/components/demos/DemoServiceDock";
 import DemoToolRail, {
-  illustratorTools,
+  illustratorToolGroups,
 } from "@/components/demos/DemoToolRail";
 import { useZoomPan } from "@/hooks/useZoomPan";
 import { downloadDataUrl, stockIcons } from "@/lib/demo-assets";
@@ -130,7 +133,11 @@ function IconGlyph({
   }
 }
 
-export default function IllustratorDemo() {
+type Props = {
+  switcher?: { tab: DemoTab; onChange: (id: DemoTab) => void };
+};
+
+export default function IllustratorDemo({ switcher }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const {
     viewportRef,
@@ -140,6 +147,7 @@ export default function IllustratorDemo() {
     zoomPercent,
     zoomByStep,
     fitView,
+    centerView,
     startPan,
     movePan,
     endPan,
@@ -208,7 +216,8 @@ export default function IllustratorDemo() {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    if (isSpace() || e.button === 1 || tool === "hand") {
+    // Hand tool pans the artboard view
+    if (tool === "hand" || e.button === 1) {
       startPan(e.clientX, e.clientY);
       viewport.setPointerCapture(e.pointerId);
       return;
@@ -217,14 +226,16 @@ export default function IllustratorDemo() {
       zoomByStep(e.shiftKey ? -1 : 1);
       return;
     }
-    // Drag logo object on artboard (select / type / shapes)
-    objectDrag.current = {
-      active: true,
-      startX: e.clientX,
-      startY: e.clientY,
-      origin: { ...objectOffset },
-    };
-    viewport.setPointerCapture(e.pointerId);
+    // Space (or select/draw tools) moves the logo/icon object
+    if (isSpace() || tool === "select" || tool === "pen" || tool === "type" || tool === "rect" || tool === "ellipse") {
+      objectDrag.current = {
+        active: true,
+        startX: e.clientX,
+        startY: e.clientY,
+        origin: { ...objectOffset },
+      };
+      viewport.setPointerCapture(e.pointerId);
+    }
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -248,19 +259,26 @@ export default function IllustratorDemo() {
 
   return (
     <div className="vip-illustrator overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)] text-white shadow-[0_0_60px_var(--vip-glow)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 md:px-5">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex size-8 items-center justify-center rounded-sm bg-[#ff9a00]/20 font-[family-name:var(--font-display)] text-sm text-[#ff9a00]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 md:px-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-[#ff9a00]/20 font-[family-name:var(--font-display)] text-sm text-[#ff9a00]">
             Ai
           </span>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs uppercase tracking-[0.22em] text-[#ff9a00]">
               Illustrator demo
             </p>
-            <p className="text-sm text-white/70">
-              Zoom · Space move · icons · text · download
+            <p className="truncate text-sm text-white/70">
+              Space moves icon · Fit / Center · download
             </p>
           </div>
+          {switcher ? (
+            <DemoEditorSwitch
+              tab={switcher.tab}
+              onChange={switcher.onChange}
+              accent="#ff9a00"
+            />
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 rounded-sm border border-white/10 bg-black/30 p-1">
@@ -276,6 +294,7 @@ export default function IllustratorDemo() {
               type="button"
               onClick={fitView}
               className="min-w-[4rem] px-2 py-1.5 font-mono text-xs text-white/80"
+              title="Fit & center"
             >
               {zoomPercent}%
             </button>
@@ -286,6 +305,20 @@ export default function IllustratorDemo() {
               className="px-2.5 py-1.5 text-sm text-[#ff9a00] hover:bg-[#ff9a00]/15"
             >
               +
+            </button>
+            <button
+              type="button"
+              onClick={fitView}
+              className="border-l border-white/10 px-2.5 py-1.5 text-[10px] uppercase tracking-wider text-white/55 hover:text-white"
+            >
+              Fit
+            </button>
+            <button
+              type="button"
+              onClick={centerView}
+              className="border-l border-white/10 px-2.5 py-1.5 text-[10px] uppercase tracking-wider text-white/55 hover:text-white"
+            >
+              Center
             </button>
           </div>
           <MagneticButton
@@ -309,7 +342,7 @@ export default function IllustratorDemo() {
         <div className="flex min-w-0 flex-1">
           <DemoToolRail
             accent="#ff9a00"
-            tools={illustratorTools}
+            groups={illustratorToolGroups}
             active={tool}
             onSelect={setTool}
           />
@@ -317,8 +350,8 @@ export default function IllustratorDemo() {
           <div className="relative bg-[#1a0500] p-2 md:p-3">
             <div
               ref={viewportRef}
-              className={`demo-viewport relative h-[var(--demo-h,340px)] min-h-[260px] overflow-hidden border border-white/10 ${
-                spaceHeld || tool === "hand"
+              className={`demo-viewport relative h-[var(--demo-h,320px)] min-h-[240px] overflow-hidden border border-white/10 ${
+                spaceHeld || tool === "hand" || tool === "select"
                   ? "cursor-grab active:cursor-grabbing"
                   : tool === "zoom"
                     ? "cursor-zoom-in"
@@ -488,7 +521,7 @@ export default function IllustratorDemo() {
               </div>
               {spaceHeld ? (
                 <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#ff9a00]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#ff9a00]">
-                  Move canvas · Space
+                  Move icon · Space
                 </span>
               ) : (
                 <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-black/40 px-2 py-1 text-[10px] uppercase tracking-wider text-white/50">

@@ -8,6 +8,7 @@ const MAX_ZOOM = 8;
 export function useZoomPan(enabled = true) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const spaceRef = useRef(false);
+  const hoverRef = useRef(false);
   const zoomRef = useRef(1);
   const panRef = useRef({ x: 0, y: 0 });
   const panDragRef = useRef<{
@@ -28,40 +29,46 @@ export function useZoomPan(enabled = true) {
     panRef.current = pan;
   }, [pan]);
 
-  const zoomAtPoint = useCallback((nextZoom: number, clientX: number, clientY: number) => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    const rect = viewport.getBoundingClientRect();
-    const mx = clientX - rect.left;
-    const my = clientY - rect.top;
-    const oldZoom = zoomRef.current;
-    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
-    if (z === oldZoom) return;
-    const ratio = z / oldZoom;
-    setZoom(z);
-    setPan({
-      x: mx - (mx - panRef.current.x) * ratio,
-      y: my - (my - panRef.current.y) * ratio,
-    });
-  }, []);
-
-  const zoomByStep = useCallback(
-    (direction: 1 | -1) => {
+  const zoomAtPoint = useCallback(
+    (nextZoom: number, clientX: number, clientY: number) => {
       const viewport = viewportRef.current;
       if (!viewport) return;
       const rect = viewport.getBoundingClientRect();
-      const factor = direction > 0 ? 1.2 : 1 / 1.2;
-      zoomAtPoint(
-        zoomRef.current * factor,
-        rect.left + rect.width / 2,
-        rect.top + rect.height / 2,
-      );
+      const mx = eClientRel(clientX, rect.left, rect.width);
+      const my = eClientRel(clientY, rect.top, rect.height);
+      const oldZoom = zoomRef.current;
+      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
+      if (z === oldZoom) return;
+      const ratio = z / oldZoom;
+      setZoom(z);
+      setPan({
+        x: mx - (mx - panRef.current.x) * ratio,
+        y: my - (my - panRef.current.y) * ratio,
+      });
     },
-    [zoomAtPoint],
+    [],
+  );
+
+  const zoomByStep = useCallback(
+    (direction: 1 | -1) => {
+      const factor = direction > 0 ? 1.2 : 1 / 1.2;
+      // Keep artwork centered when using toolbar +/-
+      const z = Math.min(
+        MAX_ZOOM,
+        Math.max(MIN_ZOOM, zoomRef.current * factor),
+      );
+      setZoom(z);
+      setPan({ x: 0, y: 0 });
+    },
+    [],
   );
 
   const fitView = useCallback(() => {
     setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const centerView = useCallback(() => {
     setPan({ x: 0, y: 0 });
   }, []);
 
@@ -88,9 +95,12 @@ export function useZoomPan(enabled = true) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
       if (e.code === "Space" && !e.repeat) {
+        // Only capture Space while pointer is over the editor viewport
+        if (!hoverRef.current && !spaceRef.current) return;
         e.preventDefault();
         spaceRef.current = true;
         setSpaceHeld(true);
+        return;
       }
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
@@ -126,6 +136,13 @@ export function useZoomPan(enabled = true) {
     const viewport = viewportRef.current;
     if (!viewport || !enabled) return;
 
+    const onEnter = () => {
+      hoverRef.current = true;
+    };
+    const onLeave = () => {
+      hoverRef.current = false;
+    };
+
     const onWheelNative = (e: WheelEvent) => {
       const zoomGesture =
         spaceRef.current || e.ctrlKey || e.metaKey || e.altKey;
@@ -136,8 +153,14 @@ export function useZoomPan(enabled = true) {
       zoomAtPoint(zoomRef.current * factor, e.clientX, e.clientY);
     };
 
+    viewport.addEventListener("pointerenter", onEnter);
+    viewport.addEventListener("pointerleave", onLeave);
     viewport.addEventListener("wheel", onWheelNative, { passive: false });
-    return () => viewport.removeEventListener("wheel", onWheelNative);
+    return () => {
+      viewport.removeEventListener("pointerenter", onEnter);
+      viewport.removeEventListener("pointerleave", onLeave);
+      viewport.removeEventListener("wheel", onWheelNative);
+    };
   }, [enabled, zoomAtPoint]);
 
   const startPan = (clientX: number, clientY: number) => {
@@ -182,6 +205,7 @@ export function useZoomPan(enabled = true) {
     zoomPercent: Math.round(zoom * 100),
     zoomByStep,
     fitView,
+    centerView,
     resetView,
     startPan,
     movePan,
@@ -190,4 +214,9 @@ export function useZoomPan(enabled = true) {
     screenToLocal,
     zoomAtPoint,
   };
+}
+
+function eClientRel(client: number, origin: number, size: number) {
+  // Relative to viewport center (matches centered artboard transforms)
+  return client - origin - size / 2;
 }

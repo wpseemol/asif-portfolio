@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import MagneticButton from "@/components/MagneticButton";
+import DemoEditorSwitch, {
+  type DemoTab,
+} from "@/components/demos/DemoEditorSwitch";
 import {
   DemoServiceAside,
   DemoServiceBottom,
 } from "@/components/demos/DemoServiceDock";
 import DemoToolRail, {
-  photoshopTools,
+  photoshopToolGroups,
 } from "@/components/demos/DemoToolRail";
 import { downloadDataUrl, stockPhotos } from "@/lib/demo-assets";
 import { photoPalettes } from "@/lib/demo-palettes";
@@ -18,12 +21,26 @@ type CropRect = { x: number; y: number; w: number; h: number };
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 8;
 
-export default function PhotoshopDemo() {
+/** Crop presets per tool group */
+const CROP_PRESETS: Record<string, number> = {
+  crop: 0.72,
+  move: 0.85,
+  brush: 0.9,
+  eraser: 0.9,
+  eyedropper: 1,
+};
+
+type Props = {
+  switcher?: { tab: DemoTab; onChange: (id: DemoTab) => void };
+};
+
+export default function PhotoshopDemo({ switcher }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const sourceRef = useRef<HTMLImageElement | null>(null);
   const spaceRef = useRef(false);
+  const hoverRef = useRef(false);
   const zoomRef = useRef(1);
   const panRef = useRef({ x: 0, y: 0 });
   const fitScaleRef = useRef(1);
@@ -52,7 +69,7 @@ export default function PhotoshopDemo() {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [hint, setHint] = useState(
-    "Space+wheel zoom · Space+drag move · Ctrl ± zoom",
+    "Hover canvas · Space+drag moves image · Fit keeps center",
   );
   const [bgRemoved, setBgRemoved] = useState(false);
   const [tool, setTool] = useState("crop");
@@ -97,10 +114,28 @@ export default function PhotoshopDemo() {
   );
 
   const getFitScale = useCallback((img: HTMLImageElement) => {
-    const maxW = viewportRef.current?.clientWidth || 640;
-    const maxH = Math.max(280, viewportRef.current?.clientHeight || 380);
+    const maxW = Math.max(120, (viewportRef.current?.clientWidth || 640) - 16);
+    const maxH = Math.max(160, (viewportRef.current?.clientHeight || 320) - 16);
     return Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight, 1);
   }, []);
+
+  const makeAutoCrop = useCallback(
+    (img: HTMLImageElement, ratio = 0.72): CropRect => {
+      const fit = getFitScale(img);
+      const w = Math.floor(img.naturalWidth * fit);
+      const h = Math.floor(img.naturalHeight * fit);
+      const r = Math.min(1, Math.max(0.4, ratio));
+      const cw = Math.max(24, Math.floor(w * r));
+      const ch = Math.max(24, Math.floor(h * r));
+      return {
+        x: Math.floor((w - cw) / 2),
+        y: Math.floor((h - ch) / 2),
+        w: cw,
+        h: ch,
+      };
+    },
+    [getFitScale],
+  );
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -147,14 +182,39 @@ export default function PhotoshopDemo() {
     draw();
   }, [draw]);
 
-  // Non-passive wheel so Space/Ctrl+wheel can prevent page scroll while zooming
+  const centerView = useCallback(() => {
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const fitView = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const zoomAtCenter = useCallback((nextZoom: number) => {
+    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
+    if (z === zoomRef.current) return;
+    // Keep image centered while zooming from the Fit/Zoom controls
+    setZoom(z);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const zoomByStep = useCallback(
+    (direction: 1 | -1) => {
+      const factor = direction > 0 ? 1.2 : 1 / 1.2;
+      zoomAtCenter(zoomRef.current * factor);
+    },
+    [zoomAtCenter],
+  );
+
+  // Wheel zoom only inside viewport; Ctrl/Space+wheel. Keeps center when using Space.
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
     const onWheelNative = (e: WheelEvent) => {
       if (!sourceRef.current) return;
       const zoomGesture =
-        spaceRef.current || e.ctrlKey || e.metaKey || e.altKey;
+        spaceRef.current || e.ctrlKey || e.metaKey || e.altKey || tool === "zoom";
       if (!zoomGesture) return;
       e.preventDefault();
       const direction = e.deltaY > 0 ? -1 : 1;
@@ -162,9 +222,10 @@ export default function PhotoshopDemo() {
       const oldZoom = zoomRef.current;
       const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, oldZoom * factor));
       if (z === oldZoom) return;
+      // Zoom toward cursor, then user can Center
       const rect = viewport.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
+      const mx = e.clientX - rect.left - rect.width / 2;
+      const my = e.clientY - rect.top - rect.height / 2;
       const ratio = z / oldZoom;
       setZoom(z);
       setPan({
@@ -174,24 +235,22 @@ export default function PhotoshopDemo() {
     };
     viewport.addEventListener("wheel", onWheelNative, { passive: false });
     return () => viewport.removeEventListener("wheel", onWheelNative);
-  }, [hasImage]);
+  }, [hasImage, tool]);
 
-  const initCropForImage = (img: HTMLImageElement) => {
-    const fit = getFitScale(img);
-    fitScaleRef.current = fit;
-    const w = Math.floor(img.naturalWidth * fit);
-    const h = Math.floor(img.naturalHeight * fit);
-    const cw = Math.floor(w * 0.72);
-    const ch = Math.floor(h * 0.72);
-    setCrop({
-      x: Math.floor((w - cw) / 2),
-      y: Math.floor((h - ch) / 2),
-      w: cw,
-      h: ch,
-    });
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  };
+  const initImageView = useCallback(
+    (img: HTMLImageElement, toolId = tool) => {
+      fitScaleRef.current = getFitScale(img);
+      const ratio = CROP_PRESETS[toolId] ?? 0.72;
+      if (toolId === "eyedropper" || ratio >= 1) {
+        setCrop(null);
+      } else {
+        setCrop(makeAutoCrop(img, ratio));
+      }
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+    },
+    [getFitScale, makeAutoCrop, tool],
+  );
 
   const loadFromSrc = (src: string, stockId?: string) => {
     const img = new Image();
@@ -201,13 +260,13 @@ export default function PhotoshopDemo() {
       setCropped(false);
       setBgRemoved(false);
       if (stockId) setActiveStock(stockId);
-      initCropForImage(img);
-      setHint("Space+wheel zoom · Space+drag move · Ctrl ± / buttons");
+      initImageView(img, "crop");
+      setTool("crop");
+      setHint("Image fitted & centered · Space+drag to move · Fit / Center");
     };
     img.onload = apply;
     img.onerror = () => setHint("Could not load image — try Upload");
     img.src = src;
-    // Cached images may already be complete before onload fires in some browsers
     if (img.complete && img.naturalWidth > 0) apply();
   };
 
@@ -215,6 +274,19 @@ export default function PhotoshopDemo() {
     loadFromSrc(stockPhotos[0].src, stockPhotos[0].id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Re-fit when viewport height changes from scroll expand
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || !sourceRef.current) return;
+    const ro = new ResizeObserver(() => {
+      const img = sourceRef.current;
+      if (!img) return;
+      draw();
+    });
+    ro.observe(viewport);
+    return () => ro.disconnect();
+  }, [draw]);
 
   const loadFile = (file: File) => {
     if (!file.type.startsWith("image/")) {
@@ -229,71 +301,38 @@ export default function PhotoshopDemo() {
       setCropped(false);
       setBgRemoved(false);
       setActiveStock("");
-      initCropForImage(img);
-      setHint("Uploaded — Space+wheel zoom · Space+drag move");
+      initImageView(img, "crop");
+      setTool("crop");
+      setHint("Uploaded — fitted & centered");
       URL.revokeObjectURL(url);
     };
     img.src = url;
   };
 
-  const zoomAtPoint = useCallback(
-    (nextZoom: number, clientX: number, clientY: number) => {
-      const viewport = viewportRef.current;
-      if (!viewport) return;
-      const rect = viewport.getBoundingClientRect();
-      const mx = clientX - rect.left;
-      const my = clientY - rect.top;
-      const oldZoom = zoomRef.current;
-      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
-      if (z === oldZoom) return;
-      const ratio = z / oldZoom;
-      const nextPan = {
-        x: mx - (mx - panRef.current.x) * ratio,
-        y: my - (my - panRef.current.y) * ratio,
-      };
-      setZoom(z);
-      setPan(nextPan);
-    },
-    [],
-  );
-
-  const zoomByStep = useCallback(
-    (direction: 1 | -1) => {
-      const viewport = viewportRef.current;
-      if (!viewport) return;
-      const rect = viewport.getBoundingClientRect();
-      const factor = direction > 0 ? 1.2 : 1 / 1.2;
-      zoomAtPoint(
-        zoomRef.current * factor,
-        rect.left + rect.width / 2,
-        rect.top + rect.height / 2,
-      );
-    },
-    [zoomAtPoint],
-  );
-
-  const fitView = useCallback(() => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  }, []);
-
-  const actualPercent = Math.round(zoom * fitScaleRef.current * 100);
-
+  // Space only when pointer is over the editor — never cancel page scroll otherwise
   useEffect(() => {
     const isTyping = (t: EventTarget | null) => {
       const el = t as HTMLElement | null;
       if (!el) return false;
       const tag = el.tagName;
-      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+      return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        el.isContentEditable
+      );
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
 
       if (e.code === "Space" && !e.repeat) {
+        // Only steal Space while hovering the canvas (or already in move mode)
+        if (!hoverRef.current && !spaceRef.current) return;
         e.preventDefault();
         spaceRef.current = true;
         setSpaceHeld(true);
+        return;
       }
 
       const mod = e.metaKey || e.ctrlKey;
@@ -308,14 +347,6 @@ export default function PhotoshopDemo() {
       } else if (e.key === "0") {
         e.preventDefault();
         fitView();
-      } else if (e.key === "1") {
-        e.preventDefault();
-        // 100% of image pixels
-        const fit = fitScaleRef.current || 1;
-        const viewport = viewportRef.current;
-        if (!viewport) return;
-        const rect = viewport.getBoundingClientRect();
-        zoomAtPoint(1 / fit, rect.left + rect.width / 2, rect.top + rect.height / 2);
       }
     };
 
@@ -333,15 +364,20 @@ export default function PhotoshopDemo() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [fitView, zoomAtPoint, zoomByStep]);
+  }, [fitView, zoomByStep]);
 
+  /** Canvas coords with centered + pan/zoom transform */
   const pointerPos = (e: { clientX: number; clientY: number }) => {
     const canvas = canvasRef.current;
     const viewport = viewportRef.current;
     if (!canvas || !viewport) return { x: 0, y: 0 };
     const rect = viewport.getBoundingClientRect();
-    const x = (e.clientX - rect.left - panRef.current.x) / zoomRef.current;
-    const y = (e.clientY - rect.top - panRef.current.y) / zoomRef.current;
+    const cx = rect.width / 2 + panRef.current.x;
+    const cy = rect.height / 2 + panRef.current.y;
+    const x =
+      (e.clientX - rect.left - cx) / zoomRef.current + canvas.width / 2;
+    const y =
+      (e.clientY - rect.top - cy) / zoomRef.current + canvas.height / 2;
     return { x, y };
   };
 
@@ -350,6 +386,7 @@ export default function PhotoshopDemo() {
     const viewport = viewportRef.current;
     if (!viewport) return;
 
+    // Space / Hand / Move → move the image object (pan)
     if (
       spaceRef.current ||
       e.button === 1 ||
@@ -457,9 +494,8 @@ export default function PhotoshopDemo() {
       sourceRef.current = croppedImg;
       setCrop(null);
       setCropped(true);
-      setZoom(1);
-      setPan({ x: 0, y: 0 });
-      setHint("Cropped — zoom with Space+wheel, then download");
+      fitView();
+      setHint("Cropped — fitted & centered");
     };
     croppedImg.src = out.toDataURL("image/png");
   };
@@ -489,11 +525,30 @@ export default function PhotoshopDemo() {
       sourceRef.current = next;
       setBgRemoved(true);
       setCropped(false);
-      initCropForImage(next);
-      setHint("Basic BG removed — refine with crop/grade, then download PNG");
+      initImageView(next, "crop");
+      setHint("Basic BG removed — fitted & centered");
       draw();
     };
     next.src = cutout.toDataURL("image/png");
+  };
+
+  const selectTool = (id: string) => {
+    setTool(id);
+    const img = sourceRef.current;
+    if (img && !cropped) {
+      const ratio = CROP_PRESETS[id];
+      if (ratio != null) {
+        if (ratio >= 1) setCrop(null);
+        else setCrop(makeAutoCrop(img, ratio));
+      }
+    }
+    if (id === "crop") setHint("Crop · auto frame applied · drag to adjust");
+    else if (id === "move")
+      setHint("Move · drag image, or hold Space over canvas");
+    else if (id === "hand") setHint("Hand · drag to reposition image");
+    else if (id === "zoom")
+      setHint("Zoom · click or use +/− · Center keeps position");
+    else setHint(`${id} selected · auto crop updated for this tool group`);
   };
 
   const panMode = spaceHeld || tool === "hand" || tool === "move";
@@ -501,35 +556,34 @@ export default function PhotoshopDemo() {
     ? "cursor-grab"
     : tool === "zoom"
       ? "cursor-zoom-in"
-      : cropped
-        ? "cursor-default"
-        : "cursor-crosshair";
+      : tool === "crop" && !cropped
+        ? "cursor-crosshair"
+        : "cursor-default";
 
-  const selectTool = (id: string) => {
-    setTool(id);
-    if (id === "zoom") setHint("Zoom tool · click + / − buttons or Space+wheel");
-    else if (id === "hand" || id === "move")
-      setHint("Hand / Move · drag to pan the canvas");
-    else if (id === "crop")
-      setHint("Crop tool · drag on image to set crop");
-    else setHint(`${id} selected · demo preview tool`);
-  };
+  const actualPercent = Math.round(zoom * fitScaleRef.current * 100);
 
   return (
     <div className="vip-photoshop overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)] text-white shadow-[0_0_60px_var(--vip-glow)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 md:px-5">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex size-8 items-center justify-center rounded-sm bg-[#31a8ff]/20 font-[family-name:var(--font-display)] text-sm text-[#31a8ff]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 md:px-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-[#31a8ff]/20 font-[family-name:var(--font-display)] text-sm text-[#31a8ff]">
             Ps
           </span>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs uppercase tracking-[0.22em] text-[#31a8ff]">
               Photoshop demo
             </p>
-            <p className="text-sm text-white/70">
-              Tools · zoom · Space move · crop · download
+            <p className="truncate text-sm text-white/70">
+              Space moves image · Fit / Center · crop · download
             </p>
           </div>
+          {switcher ? (
+            <DemoEditorSwitch
+              tab={switcher.tab}
+              onChange={switcher.onChange}
+              accent="#31a8ff"
+            />
+          ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
           <MagneticButton
@@ -576,7 +630,7 @@ export default function PhotoshopDemo() {
         />
       </div>
 
-      <div className="border-b border-white/10 px-4 py-3 md:px-5">
+      <div className="border-b border-white/10 px-3 py-2.5 md:px-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
@@ -637,8 +691,17 @@ export default function PhotoshopDemo() {
               type="button"
               onClick={fitView}
               className="border-l border-white/10 px-2.5 py-1.5 text-[10px] uppercase tracking-wider text-white/55 hover:text-white"
+              title="Fit to view and center"
             >
               Fit
+            </button>
+            <button
+              type="button"
+              onClick={centerView}
+              className="border-l border-white/10 px-2.5 py-1.5 text-[10px] uppercase tracking-wider text-white/55 hover:text-white"
+              title="Center image"
+            >
+              Center
             </button>
           </div>
         </div>
@@ -648,101 +711,103 @@ export default function PhotoshopDemo() {
         <div className="flex min-w-0 flex-1">
           <DemoToolRail
             accent="#31a8ff"
-            tools={photoshopTools}
+            groups={photoshopToolGroups}
             active={tool}
             onSelect={selectTool}
           />
           <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
-          <div className="relative bg-[#001018] p-2 md:p-3">
-            <div
-              ref={viewportRef}
-              className={`demo-viewport relative h-[var(--demo-h,340px)] min-h-[260px] overflow-hidden border border-white/10 bg-[#00080e] ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-            >
+            <div className="relative bg-[#001018] p-2 md:p-3">
               <div
-                className="origin-top-left will-change-transform"
-                style={{
-                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                ref={viewportRef}
+                className={`demo-viewport relative flex h-[var(--demo-h,320px)] min-h-[240px] items-center justify-center overflow-hidden border border-white/10 bg-[#00080e] ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
+                onPointerEnter={() => {
+                  hoverRef.current = true;
                 }}
+                onPointerLeave={() => {
+                  hoverRef.current = false;
+                }}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerUp}
               >
-                <canvas
-                  ref={canvasRef}
-                  className="block max-w-none touch-none"
-                />
+                <div
+                  className="origin-center will-change-transform"
+                  style={{
+                    transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                  }}
+                >
+                  <canvas
+                    ref={canvasRef}
+                    className="block max-w-none touch-none"
+                  />
+                </div>
+                {spaceHeld ? (
+                  <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#31a8ff]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#31a8ff]">
+                    Move image · Space
+                  </span>
+                ) : null}
               </div>
-              {spaceHeld ? (
-                <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#31a8ff]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#31a8ff]">
-                  Move object · Space
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-3 text-center text-[11px] uppercase tracking-[0.18em] text-white/45">
-              {hint}
-            </p>
-            <p className="mt-1 text-center text-[10px] text-white/30">
-              Space + wheel zoom · Space + drag move · Ctrl/Cmd ± · Ctrl/Cmd + 0
-              fit
-            </p>
-          </div>
-
-          <aside className="space-y-5 border-t border-white/10 bg-black/35 p-4 lg:border-l lg:border-t-0">
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.22em] text-[#31a8ff]/80">
-                Color palettes
+              <p className="mt-2 text-center text-[11px] uppercase tracking-[0.18em] text-white/45">
+                {hint}
               </p>
-              <ul className="mt-3 space-y-2">
-                {photoPalettes.map((palette) => (
-                  <li key={palette.id}>
-                    <button
-                      type="button"
-                      onClick={() => setPaletteId(palette.id)}
-                      className={`w-full border px-3 py-2 text-left ${
-                        paletteId === palette.id
-                          ? "border-[#31a8ff] bg-[#31a8ff]/15"
-                          : "border-white/10"
-                      }`}
-                    >
-                      <span className="block text-sm">{palette.name}</span>
-                      <span className="mt-1.5 flex gap-1">
-                        {palette.swatches.map((c) => (
-                          <span
-                            key={c}
-                            className="size-3.5 rounded-sm border border-white/20"
-                            style={{ background: c }}
-                          />
-                        ))}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
             </div>
-            <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
-              Brightness {brightness}
-              <input
-                type="range"
-                min={-40}
-                max={40}
-                value={brightness}
-                onChange={(e) => setBrightness(Number(e.target.value))}
-                className="mt-2 w-full accent-[#31a8ff]"
-              />
-            </label>
-            <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
-              Contrast {contrast}
-              <input
-                type="range"
-                min={-40}
-                max={40}
-                value={contrast}
-                onChange={(e) => setContrast(Number(e.target.value))}
-                className="mt-2 w-full accent-[#31a8ff]"
-              />
-            </label>
-          </aside>
+
+            <aside className="space-y-5 border-t border-white/10 bg-black/35 p-4 lg:border-l lg:border-t-0">
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.22em] text-[#31a8ff]/80">
+                  Color palettes
+                </p>
+                <ul className="mt-3 space-y-2">
+                  {photoPalettes.map((palette) => (
+                    <li key={palette.id}>
+                      <button
+                        type="button"
+                        onClick={() => setPaletteId(palette.id)}
+                        className={`w-full border px-3 py-2 text-left ${
+                          paletteId === palette.id
+                            ? "border-[#31a8ff] bg-[#31a8ff]/15"
+                            : "border-white/10"
+                        }`}
+                      >
+                        <span className="block text-sm">{palette.name}</span>
+                        <span className="mt-1.5 flex gap-1">
+                          {palette.swatches.map((c) => (
+                            <span
+                              key={c}
+                              className="size-3.5 rounded-sm border border-white/20"
+                              style={{ background: c }}
+                            />
+                          ))}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
+                Brightness {brightness}
+                <input
+                  type="range"
+                  min={-40}
+                  max={40}
+                  value={brightness}
+                  onChange={(e) => setBrightness(Number(e.target.value))}
+                  className="mt-2 w-full accent-[#31a8ff]"
+                />
+              </label>
+              <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
+                Contrast {contrast}
+                <input
+                  type="range"
+                  min={-40}
+                  max={40}
+                  value={contrast}
+                  onChange={(e) => setContrast(Number(e.target.value))}
+                  className="mt-2 w-full accent-[#31a8ff]"
+                />
+              </label>
+            </aside>
           </div>
         </div>
         <DemoServiceAside tool="photoshop" />

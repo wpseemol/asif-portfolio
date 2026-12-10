@@ -267,8 +267,8 @@ a {
 }
 
 .demo-viewport {
-  height: var(--demo-h, 340px);
-  min-height: 260px;
+  height: var(--demo-h, 320px);
+  min-height: 240px;
   width: 100%;
   opacity: 1 !important;
   visibility: visible !important;

@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import MagneticButton from "@/components/MagneticButton";
+import DemoEditorSwitch, {
+  type DemoTab,
+} from "@/components/demos/DemoEditorSwitch";
 import {
   DemoServiceAside,
   DemoServiceBottom,
 } from "@/components/demos/DemoServiceDock";
 import DemoToolRail, {
-  premiereTools,
+  premiereToolGroups,
 } from "@/components/demos/DemoToolRail";
 import { downloadDataUrl, stockVideo } from "@/lib/demo-assets";
 
@@ -19,7 +22,11 @@ const clips = [
   { id: "a1", label: "Music bed", color: "#5a8f78", start: 6, width: 74, track: "audio" },
 ];
 
-export default function PremiereDemo() {
+type Props = {
+  switcher?: { tab: DemoTab; onChange: (id: DemoTab) => void };
+};
+
+export default function PremiereDemo({ switcher }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -140,19 +147,26 @@ export default function PremiereDemo() {
 
   return (
     <div className="vip-premiere overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)] text-white shadow-[0_0_60px_var(--vip-glow)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 md:px-5">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex size-8 items-center justify-center rounded-sm bg-[#9999ff]/20 font-[family-name:var(--font-display)] text-sm text-[#9999ff]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 md:px-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-[#9999ff]/20 font-[family-name:var(--font-display)] text-sm text-[#9999ff]">
             Pr
           </span>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs uppercase tracking-[0.22em] text-[#9999ff]">
               Premiere demo
             </p>
-            <p className="text-sm text-white/70">
-              Stock video · filters · timeline · download frame
+            <p className="truncate text-sm text-white/70">
+              Timeline · filters · download frame
             </p>
           </div>
+          {switcher ? (
+            <DemoEditorSwitch
+              tab={switcher.tab}
+              onChange={switcher.onChange}
+              accent="#9999ff"
+            />
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="font-mono text-xs text-[#9999ff]/90">
@@ -181,12 +195,11 @@ export default function PremiereDemo() {
         <div className="flex min-w-0 flex-1">
           <DemoToolRail
             accent="#9999ff"
-            tools={premiereTools}
+            groups={premiereToolGroups}
             active={tool}
             onSelect={(id) => {
               setTool(id);
               if (id === "razor") {
-                // Demo cue: razor focuses scrubbing
                 videoRef.current?.pause();
                 setPlaying(false);
               }
@@ -194,7 +207,7 @@ export default function PremiereDemo() {
           />
           <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1.15fr_0.85fr]">
           <div className="relative bg-[#05051a] p-3 md:p-4">
-            <div className="demo-viewport h-[var(--demo-h,340px)] min-h-[260px] overflow-hidden rounded-sm border border-white/10 bg-black">
+            <div className="demo-viewport h-[var(--demo-h,320px)] min-h-[240px] overflow-hidden rounded-sm border border-white/10 bg-black">
               <video
                 ref={videoRef}
                 src={stockVideo.src}
