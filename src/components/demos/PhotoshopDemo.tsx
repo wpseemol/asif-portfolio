@@ -248,6 +248,27 @@ export default function PhotoshopDemo({ switcher }: Props) {
           fromStock();
           return;
         }
+        // Reject fully transparent restores (failed BG remove saved empty)
+        try {
+          const probe = document.createElement("canvas");
+          probe.width = Math.min(32, img.naturalWidth);
+          probe.height = Math.min(32, img.naturalHeight);
+          const pctx = probe.getContext("2d");
+          if (pctx) {
+            pctx.drawImage(img, 0, 0, probe.width, probe.height);
+            const px = pctx.getImageData(0, 0, probe.width, probe.height).data;
+            let opaque = 0;
+            for (let i = 3; i < px.length; i += 4) {
+              if (px[i] > 8) opaque += 1;
+            }
+            if (opaque < 4) {
+              fromStock();
+              return;
+            }
+          }
+        } catch {
+          // ignore probe failures
+        }
         finish(img);
       };
       img.onerror = () => fromStock();
@@ -563,7 +584,10 @@ export default function PhotoshopDemo({ switcher }: Props) {
     (src: string, stockId?: string, opts?: { skipHistory?: boolean }) => {
       if (!opts?.skipHistory && (sourceRef.current || hasImage)) pushHistory();
       const img = new Image();
+      let applied = false;
       const apply = () => {
+        if (applied) return;
+        applied = true;
         sourceRef.current = img;
         setHasImage(true);
         setCropped(false);
@@ -823,10 +847,11 @@ export default function PhotoshopDemo({ switcher }: Props) {
       return;
     }
 
-    if (tool !== "crop" || cropped) return;
-    // Ensure a crop exists before dragging
+    if (tool !== "crop") return;
+    // Ensure a crop exists before dragging (works after prior Apply crop too)
     let activeCrop = crop;
     if (!activeCrop && sourceRef.current) {
+      setCropped(false);
       activeCrop = makeAutoCrop(sourceRef.current, CROP_PRESETS.crop ?? 0.72);
       setCrop(activeCrop);
     }
@@ -955,8 +980,37 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const removeBg = () => {
     const img = sourceRef.current;
     if (!img) return;
-    pushHistory();
     const cutout = removeBackgroundBasic(img, 52);
+    // Detect no-op / aborted flood (same opaque pixels as source)
+    const probe = cutout.getContext("2d");
+    let changed = true;
+    if (probe) {
+      try {
+        const a = document.createElement("canvas");
+        a.width = Math.min(48, img.naturalWidth);
+        a.height = Math.min(48, img.naturalHeight);
+        const actx = a.getContext("2d");
+        if (actx) {
+          actx.drawImage(img, 0, 0, a.width, a.height);
+          const before = actx.getImageData(0, 0, a.width, a.height).data;
+          const after = probe.getImageData(0, 0, a.width, a.height).data;
+          changed = false;
+          for (let i = 3; i < before.length; i += 16) {
+            if (before[i] !== after[i]) {
+              changed = true;
+              break;
+            }
+          }
+        }
+      } catch {
+        changed = true;
+      }
+    }
+    if (!changed) {
+      setHint("BG remove skipped — photo needs a clearer edge / subject");
+      return;
+    }
+    pushHistory();
     const next = new Image();
     next.onload = () => {
       sourceRef.current = next;
@@ -1015,6 +1069,29 @@ export default function PhotoshopDemo({ switcher }: Props) {
             : "cursor-default";
 
   const openDocFromStock = (stockId: string, label: string) => {
+    const photo = stockPhotos.find((p) => p.id === stockId);
+    if (!photo) return;
+
+    // Blank / empty active tab: fill it instead of opening another document
+    const active = docs.find((d) => d.id === activeDocId);
+    if (active && (active.blank || !hasImage)) {
+      setDocs((prev) =>
+        prev.map((d) =>
+          d.id === activeDocId
+            ? {
+                ...d,
+                blank: false,
+                stockId,
+                title: `${label}.jpg`,
+                minimized: false,
+              }
+            : d,
+        ),
+      );
+      loadFromSrc(photo.src, photo.id);
+      return;
+    }
+
     const existing = docs.find((d) => d.stockId === stockId && !d.minimized);
     if (existing) {
       setActiveDocId(existing.id);
@@ -1023,8 +1100,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
           d.id === existing.id ? { ...d, minimized: false } : d,
         ),
       );
-      const photo = stockPhotos.find((p) => p.id === stockId);
-      if (photo) loadFromSrc(photo.src, photo.id);
+      loadFromSrc(photo.src, photo.id);
       return;
     }
     if (docs.length >= 6) return;
@@ -1035,8 +1111,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       { id, title: `${label}.jpg`, stockId, minimized: false },
     ]);
     setActiveDocId(id);
-    const photo = stockPhotos.find((p) => p.id === stockId);
-    if (photo) loadFromSrc(photo.src, photo.id);
+    loadFromSrc(photo.src, photo.id);
   };
 
   const openBlankCanvas = useCallback(() => {

@@ -77,11 +77,19 @@ export function removeBackgroundBasic(
     trySeed(width - 1, y);
   }
 
+  let cleared = 0;
+  const total = width * height;
   while (queue.length) {
     const y = queue.pop()!;
     const x = queue.pop()!;
     const p = idx(x, y);
     data[p + 3] = 0;
+    cleared += 1;
+    // Abort if flood would erase most of the image (not a clear subject/BG split)
+    if (cleared > total * 0.78) {
+      ctx.drawImage(source, 0, 0);
+      return canvas;
+    }
     const neighbors = [
       [x + 1, y],
       [x - 1, y],
@@ -97,6 +105,12 @@ export function removeBackgroundBasic(
       visited[k] = 1;
       queue.push(nx, ny);
     }
+  }
+
+  // Too little removed → leave original (edge noise only)
+  if (cleared < total * 0.002) {
+    ctx.drawImage(source, 0, 0);
+    return canvas;
   }
 
   ctx.putImageData(image, 0, 0);

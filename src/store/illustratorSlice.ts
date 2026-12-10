@@ -56,12 +56,15 @@ function cloneArt(art: AiArt): AiArt {
   return JSON.parse(JSON.stringify(art)) as AiArt;
 }
 
+let docSeq = 1;
+
 function makeDoc(
   partial?: Partial<AiDocument> & { present?: AiArt },
 ): AiDocument {
-  const n = Math.floor(Math.random() * 900) + 100;
+  // Prefer caller-provided ids; sequential ids only when opening docs (event path)
+  const id = partial?.id ?? `ai-${docSeq++}`;
   return {
-    id: partial?.id ?? `ai-${n}-${Math.floor(Math.random() * 1e6)}`,
+    id,
     title: partial?.title ?? "Untitled-1",
     minimized: partial?.minimized ?? false,
     present: cloneArt(partial?.present ?? AI_INITIAL),
