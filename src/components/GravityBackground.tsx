@@ -66,10 +66,11 @@ const MAX_BLAST_RINGS = 12;
 const CLICK_SPAWN_MIN = 5;
 const CLICK_SPAWN_MAX = 10;
 const DRAG_THRESHOLD = 0.025;
-/** Staggered auto-pop lifetimes (ms) so bubbles die at different times */
-const LIFE_MIN_MS = 2800;
-const LIFE_MAX_MS = 14000;
-const AUTO_BOOMS_PER_FRAME = 2;
+/** Staggered auto-pop lifetimes (ms) — slower cadence */
+const LIFE_MIN_MS = 12000;
+const LIFE_MAX_MS = 28000;
+/** Minimum gap between auto-pops so they don't chain every frame */
+const AUTO_BOOM_COOLDOWN_MS = 1100;
 
 function randomLifetimeMs() {
   return LIFE_MIN_MS + Math.random() * (LIFE_MAX_MS - LIFE_MIN_MS);
@@ -268,6 +269,7 @@ export default function GravityBackground() {
       let throwVy = 0;
       let hoverBubble: Bubble | null = null;
       let frame = 0;
+      let lastAutoBoomAt = 0;
       let iconCount = 0;
       let pointerWX = 0;
       let pointerWY = 0;
@@ -410,29 +412,29 @@ export default function GravityBackground() {
         if (droplets.length >= MAX_DROPLETS) recycleDroplet();
 
         const ang = Math.random() * Math.PI * 2;
-        let radius = 0.004 + Math.random() * 0.008;
-        let spd = 0.014 + Math.random() * 0.024;
-        let opacity = 0.9;
+        let radius = 0.0035 + Math.random() * 0.006;
+        let spd = 0.007 + Math.random() * 0.011;
+        let opacity = 0.85;
         let color = 0xffffff;
-        let decay = 0.035 + Math.random() * 0.02;
-        let gravityMul = 1.4;
+        let decay = 0.018 + Math.random() * 0.01;
+        let gravityMul = 1.1;
         let useGlass = true;
 
         if (kind === "spark") {
-          radius = 0.003 + Math.random() * 0.005;
-          spd = 0.03 + Math.random() * 0.045;
-          opacity = 1;
+          radius = 0.0025 + Math.random() * 0.004;
+          spd = 0.012 + Math.random() * 0.016;
+          opacity = 0.95;
           color = Math.random() < 0.5 ? 0xfff4c8 : 0xffffff;
-          decay = 0.05 + Math.random() * 0.03;
+          decay = 0.024 + Math.random() * 0.012;
           gravityMul = 0.35;
           useGlass = false;
         } else if (kind === "shard") {
-          radius = 0.006 + Math.random() * 0.012;
-          spd = 0.02 + Math.random() * 0.035;
-          opacity = 0.95;
+          radius = 0.0045 + Math.random() * 0.008;
+          spd = 0.008 + Math.random() * 0.014;
+          opacity = 0.9;
           color = Math.random() < 0.35 ? 0xf0d4a8 : 0xe8f4fa;
-          decay = 0.04 + Math.random() * 0.02;
-          gravityMul = 1.1;
+          decay = 0.02 + Math.random() * 0.01;
+          gravityMul = 0.95;
         }
 
         const mesh = new THREE.Mesh(
@@ -476,14 +478,15 @@ export default function GravityBackground() {
             side: THREE.DoubleSide,
           }),
         );
-        const start = Math.max(0.02, bubbleRadius * 0.7);
+        const start = Math.max(0.018, bubbleRadius * 0.55);
         mesh.scale.setScalar(start);
         mesh.position.set(x, y, 0.2);
         scene.add(mesh);
         blastRings.push({
           mesh,
           life: 1,
-          growth: 1.16 + Math.min(0.08, bubbleRadius),
+          // Gentle expand
+          growth: 1.045 + Math.min(0.025, bubbleRadius * 0.25),
         });
       };
 
@@ -493,17 +496,16 @@ export default function GravityBackground() {
         b.fade = 1;
         b.scale = Math.max(b.scale, 1);
 
-        const power = Math.min(1.4, 0.55 + b.radius * 8);
-        const drops = Math.round(10 + power * 10);
-        const sparks = Math.round(6 + power * 6);
-        const shards = Math.round(4 + power * 4);
+        // Smaller, calmer blast
+        const power = Math.min(0.75, 0.35 + b.radius * 4);
+        const drops = Math.round(4 + power * 4);
+        const sparks = Math.round(2 + power * 2);
+        const shards = Math.round(2 + power * 2);
 
         for (let i = 0; i < drops; i++) spawnDroplet(b.x, b.y, "drop");
         for (let i = 0; i < sparks; i++) spawnDroplet(b.x, b.y, "spark");
         for (let i = 0; i < shards; i++) spawnDroplet(b.x, b.y, "shard");
         spawnBlastRing(b.x, b.y, b.radius);
-        // Second flash ring for a punchier boom
-        if (power > 0.85) spawnBlastRing(b.x, b.y, b.radius * 1.15);
 
         syncInstance(b, true);
       };
@@ -547,8 +549,11 @@ export default function GravityBackground() {
           color: pickColor(),
           bursting: false,
           born: now,
-          // Seed staggered so the first wave doesn't pop together
-          diesAt: now + randomLifetimeMs() + (impulse ? 0 : Math.random() * 2500),
+          // Spread deaths so many bubbles don't expire in the same second
+          diesAt:
+            now +
+            randomLifetimeMs() +
+            (impulse ? Math.random() * 4000 : Math.random() * 8000),
           scale: impulse ? 0.2 : 1,
           fade: 1,
           slot,
@@ -881,16 +886,21 @@ export default function GravityBackground() {
         const bounds = worldBounds();
         const now = performance.now();
 
-        // Auto-pop bubbles at staggered times (skip grabbed / reduced motion)
-        if (!prefersReduced) {
-          let autoBooms = 0;
+        // Auto-pop at most one bubble per cooldown window
+        if (
+          !prefersReduced &&
+          now - lastAutoBoomAt >= AUTO_BOOM_COOLDOWN_MS
+        ) {
+          let oldest: Bubble | null = null;
           for (let i = 0; i < bubbles.length; i++) {
-            if (autoBooms >= AUTO_BOOMS_PER_FRAME) break;
             const b = bubbles[i];
             if (b.bursting || grabbed === b) continue;
             if (now < b.diesAt) continue;
-            boom(b);
-            autoBooms += 1;
+            if (!oldest || b.diesAt < oldest.diesAt) oldest = b;
+          }
+          if (oldest) {
+            boom(oldest);
+            lastAutoBoomAt = now;
           }
         }
 
@@ -898,14 +908,12 @@ export default function GravityBackground() {
         const living = aliveCount();
         const target = prefersReduced ? 24 : TARGET_COUNT;
         if (living < target && freeSlots.length > 0) {
-          const batch = Math.min(target - living, freeSlots.length, 4);
-          for (let i = 0; i < batch; i++) {
-            spawnBubble({
-              impulse: true,
-              fromTop: true,
-              nx: 0.08 + Math.random() * 0.84,
-            });
-          }
+          // One at a time so the scene doesn't refill in a rush
+          spawnBubble({
+            impulse: true,
+            fromTop: true,
+            nx: 0.08 + Math.random() * 0.84,
+          });
         }
 
         for (let i = droplets.length - 1; i >= 0; i--) {
@@ -929,10 +937,10 @@ export default function GravityBackground() {
 
         for (let i = blastRings.length - 1; i >= 0; i--) {
           const ring = blastRings[i];
-          ring.life -= 0.07;
+          ring.life -= 0.032;
           ring.mesh.scale.multiplyScalar(ring.growth);
           const mat = ring.mesh.material as THREE.MeshBasicMaterial;
-          mat.opacity = Math.max(0, ring.life) * 0.75;
+          mat.opacity = Math.max(0, ring.life) * 0.5;
           if (ring.life <= 0) {
             scene.remove(ring.mesh);
             ring.mesh.geometry.dispose();
@@ -949,18 +957,18 @@ export default function GravityBackground() {
           }
 
           if (b.bursting) {
-            // Punchy boom: quick inflate + fade, then gone
-            b.scale *= 1.14;
-            b.fade *= 0.72;
+            // Slower pop so it reads clearly
+            b.scale *= 1.035;
+            b.fade *= 0.9;
             if (b.icon) {
               b.icon.traverse((obj) => {
                 if (obj instanceof THREE.Mesh) {
-                  (obj.material as THREE.MeshBasicMaterial).opacity *= 0.65;
+                  (obj.material as THREE.MeshBasicMaterial).opacity *= 0.88;
                 }
               });
             }
             syncInstance(b, true);
-            if (b.fade < 0.04 || b.scale > 2.4) removeBubble(i);
+            if (b.fade < 0.05 || b.scale > 1.45) removeBubble(i);
             continue;
           }
 
