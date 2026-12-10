@@ -273,22 +273,22 @@ export default function InteractiveStudios() {
     <section
       id="studios"
       ref={rootRef}
-      className="studio-section scroll-mt-24 overflow-x-clip border-t border-[var(--border)] bg-[var(--bg-elevated)] pt-20 md:pt-28"
+      className="studio-section scroll-mt-24 overflow-x-clip border-t border-(--border) bg-(--bg-elevated) pt-20 md:pt-28"
     >
       <div className="site-container">
         <div data-studio-intro className="max-w-2xl">
-          <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
+          <p className="text-xs uppercase tracking-[0.28em] text-(--sage-bright)">
             Free interactive demos
           </p>
-          <h2 className="mt-4 font-[family-name:var(--font-display)] text-3xl tracking-tight text-[var(--fg)] md:text-5xl">
+          <h2 className="mt-4 font-[family-name:var(--font-display)] text-3xl tracking-tight text-(--fg) md:text-5xl">
             Expert in Photoshop, Illustrator &amp; video editing
           </h2>
-          <p className="mt-4 text-[var(--fg-muted)]">
+          <p className="mt-4 text-(--fg-muted)">
             Scroll to open the editor in full view. Switch apps in the header.
             Hold Space to lock scroll and move your image or icon. Ctrl zooms
             in, Alt zooms out.
           </p>
-          <p className="mt-3 text-sm text-[var(--fg-muted)]">{tabCopy[tab]}</p>
+          <p className="mt-3 text-sm text-(--fg-muted)">{tabCopy[tab]}</p>
         </div>
       </div>
 
@@ -304,7 +304,7 @@ export default function InteractiveStudios() {
         >
           <p
             ref={badgeRef}
-            className="mb-2 text-center text-[11px] uppercase tracking-[0.22em] text-[var(--sage-bright)]"
+            className="mb-2 text-center text-[11px] uppercase tracking-[0.22em] text-(--sage-bright)"
           >
             Scroll → full view · Space moves object · Ctrl / Alt zoom
           </p>

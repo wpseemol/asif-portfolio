@@ -38,22 +38,22 @@ export default function ContactPreview() {
   return (
     <section
       ref={rootRef}
-      className="relative border-t border-[var(--border)] bg-[var(--bg-elevated)] py-24 md:py-32"
+      className="relative border-t border-(--border) bg-(--bg-elevated) py-24 md:py-32"
     >
       <div className="site-container">
         <p
           data-contact
-          className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]"
+          className="text-xs uppercase tracking-[0.28em] text-(--sage-bright)"
         >
           Contact
         </p>
         <h2
           data-contact
-          className="mt-4 max-w-2xl font-[family-name:var(--font-display)] text-4xl tracking-tight text-[var(--fg)] md:text-6xl"
+          className="mt-4 max-w-2xl font-[family-name:var(--font-display)] text-4xl tracking-tight text-(--fg) md:text-6xl"
         >
           Let&apos;s make something for your company
         </h2>
-        <p data-contact className="mt-5 max-w-lg text-[var(--fg-muted)]">
+        <p data-contact className="mt-5 max-w-lg text-(--fg-muted)">
           Reach out for graphic design, video editing, or content creation —
           projects and ongoing work welcome.
         </p>

@@ -8,9 +8,9 @@ import { vipTools } from "@/lib/vip-tools";
 function ToolVisual({ id }: { id: VipToolId }) {
   if (id === "photoshop") {
     return (
-      <div className="relative aspect-[4/3] overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)]">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-sm border border-white/10 bg-(--vip-deep)">
         <div className="absolute inset-3 grid grid-cols-[1fr_4.5rem] gap-2">
-          <div className="relative overflow-hidden rounded-sm bg-[var(--vip-mid)]">
+          <div className="relative overflow-hidden rounded-sm bg-(--vip-mid)">
             <div className="absolute inset-4 rounded-sm bg-gradient-to-br from-[#31a8ff]/40 via-[#1b6ca8]/30 to-transparent" />
             <div className="absolute bottom-4 left-4 right-4 h-16 rounded-sm bg-black/35 backdrop-blur-sm" />
             <div className="absolute left-6 top-6 size-10 rounded-sm border border-[#31a8ff]/50" />
@@ -35,7 +35,7 @@ function ToolVisual({ id }: { id: VipToolId }) {
 
   if (id === "illustrator") {
     return (
-      <div className="relative aspect-[4/3] overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)]">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-sm border border-white/10 bg-(--vip-deep)">
         <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(rgba(94,234,212,0.18)_1px,transparent_1px),linear-gradient(90deg,rgba(94,234,212,0.18)_1px,transparent_1px)] [background-size:28px_28px]" />
         <svg
           className="absolute inset-0 h-full w-full"
@@ -77,7 +77,7 @@ function ToolVisual({ id }: { id: VipToolId }) {
   }
 
   return (
-    <div className="relative aspect-[4/3] overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)]">
+    <div className="relative aspect-[4/3] overflow-hidden rounded-sm border border-white/10 bg-(--vip-deep)">
       <div className="absolute inset-x-4 top-4 flex items-center gap-2">
         <span className="size-2 rounded-full bg-[#9999ff]" />
         <span className="h-1 flex-1 rounded-full bg-white/10" />
@@ -192,17 +192,17 @@ export default function VipToolSections() {
   return (
     <section
       ref={rootRef}
-      className="border-t border-[var(--border)] bg-[var(--bg)] py-20 md:py-28"
+      className="border-t border-(--border) bg-(--bg) py-20 md:py-28"
     >
       <div className="site-container">
         <div data-vip-intro className="max-w-2xl">
-          <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
+          <p className="text-xs uppercase tracking-[0.28em] text-(--sage-bright)">
             VIP tool rooms
           </p>
-          <h2 className="mt-4 font-[family-name:var(--font-display)] text-3xl tracking-tight text-[var(--fg)] md:text-5xl">
+          <h2 className="mt-4 font-[family-name:var(--font-display)] text-3xl tracking-tight text-(--fg) md:text-5xl">
             Each tool gets its own design vibe
           </h2>
-          <p className="mt-4 text-[var(--fg-muted)]">
+          <p className="mt-4 text-(--fg-muted)">
             Scroll through dedicated Photoshop, Illustrator, and Premiere Pro
             experiences — separate VIP looks for the software that powers the
             work.
@@ -236,9 +236,9 @@ export default function VipToolSections() {
                   >
                     <p
                       data-vip-badge
-                      className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.28em] text-[var(--vip)]"
+                      className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.28em] text-(--vip)"
                     >
-                      <span className="inline-flex size-8 items-center justify-center rounded-sm bg-[var(--vip)]/15 font-[family-name:var(--font-display)] text-sm text-[var(--vip)]">
+                      <span className="inline-flex size-8 items-center justify-center rounded-sm bg-(--vip)/15 font-[family-name:var(--font-display)] text-sm text-(--vip)">
                         {tool.short}
                       </span>
                       {tool.badge}
@@ -250,7 +250,7 @@ export default function VipToolSections() {
                     <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/65 md:text-base">
                       {tool.description}
                     </p>
-                    <p className="mt-4 text-xs uppercase tracking-[0.2em] text-[var(--vip)]/80">
+                    <p className="mt-4 text-xs uppercase tracking-[0.2em] text-(--vip)/80">
                       {tool.vibe}
                     </p>
                     <ul className="mt-8 grid gap-2 sm:grid-cols-2">

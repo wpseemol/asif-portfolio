@@ -189,19 +189,19 @@ export default function SaveForWebDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-[1] flex max-h-[min(92vh,640px)] w-full max-w-[720px] flex-col overflow-hidden rounded-sm border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg)] shadow-[0_24px_80px_color-mix(in_oklab,var(--bg)_80%,transparent)]"
+        className="relative z-[1] flex max-h-[min(92vh,640px)] w-full max-w-[720px] flex-col overflow-hidden rounded-sm border border-(--border) bg-(--bg-elevated) text-(--fg) shadow-[0_24px_80px_color-mix(in_oklab,var(--bg)_80%,transparent)]"
       >
-        <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg)] px-4 py-2.5">
+        <div className="flex items-center justify-between border-b border-(--border) bg-(--bg) px-4 py-2.5">
           <h2
             id={titleId}
-            className="font-[family-name:var(--font-display)] text-sm tracking-wide text-[var(--fg)]"
+            className="font-[family-name:var(--font-display)] text-sm tracking-wide text-(--fg)"
           >
             Save for web
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="flex size-8 items-center justify-center rounded-sm text-[var(--fg-muted)] transition hover:bg-[color-mix(in_oklab,var(--sage)_22%,transparent)] hover:text-[var(--fg)]"
+            className="flex size-8 items-center justify-center rounded-sm text-(--fg-muted) transition hover:bg-[color-mix(in_oklab,var(--sage)_22%,transparent)] hover:text-(--fg)"
             aria-label="Close"
           >
             ×
@@ -209,7 +209,7 @@ export default function SaveForWebDialog({
         </div>
 
         <div className="grid min-h-0 flex-1 md:grid-cols-[1fr_220px]">
-          <div className="flex min-h-0 flex-col border-b border-[var(--border)] md:border-b-0 md:border-r">
+          <div className="flex min-h-0 flex-col border-b border-(--border) md:border-b-0 md:border-r">
             <div
               className="relative flex min-h-[200px] flex-1 items-center justify-center p-4"
               style={{
@@ -221,12 +221,12 @@ export default function SaveForWebDialog({
             >
               <canvas
                 ref={previewRef}
-                className="max-h-full max-w-full border border-[var(--border)] shadow-[0_8px_28px_color-mix(in_oklab,var(--bg)_55%,transparent)]"
+                className="max-h-full max-w-full border border-(--border) shadow-[0_8px_28px_color-mix(in_oklab,var(--bg)_55%,transparent)]"
               />
             </div>
-            <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[11px] text-[var(--fg-muted)]">
+            <div className="flex items-center justify-between gap-3 border-t border-(--border) bg-(--bg) px-3 py-2 text-[11px] text-(--fg-muted)">
               <span>Preview</span>
-              <span className="tabular-nums text-[var(--gold)]">
+              <span className="tabular-nums text-(--gold)">
                 {estimating
                   ? "Calculating…"
                   : bytes != null
@@ -236,22 +236,22 @@ export default function SaveForWebDialog({
             </div>
           </div>
 
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto bg-[var(--bg-elevated)] p-3 [scrollbar-color:var(--sage)_transparent] [scrollbar-width:thin]">
-            <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--fg-muted)]">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto bg-(--bg-elevated) p-3 [scrollbar-color:var(--sage)_transparent] [scrollbar-width:thin]">
+            <label className="block text-[10px] uppercase tracking-[0.16em] text-(--fg-muted)">
               Name
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1.5 w-full rounded-sm border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] outline-none focus:border-[var(--sage-bright)]"
+                className="mt-1.5 w-full rounded-sm border border-(--border) bg-(--bg) px-2.5 py-1.5 text-[12px] text-(--fg) outline-none focus:border-(--sage-bright)"
               />
             </label>
 
-            <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--fg-muted)]">
+            <label className="block text-[10px] uppercase tracking-[0.16em] text-(--fg-muted)">
               Format
               <select
                 value={format}
                 onChange={(e) => setFormat(e.target.value as SaveFormat)}
-                className="mt-1.5 w-full rounded-sm border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[12px] text-[var(--fg)] outline-none focus:border-[var(--sage-bright)]"
+                className="mt-1.5 w-full rounded-sm border border-(--border) bg-(--bg) px-2.5 py-1.5 text-[12px] text-(--fg) outline-none focus:border-(--sage-bright)"
               >
                 <option value="jpg">JPG (.jpg)</option>
                 <option value="jpeg">JPEG (.jpeg)</option>
@@ -260,11 +260,11 @@ export default function SaveForWebDialog({
             </label>
 
             <div>
-              <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--fg-muted)]">
+              <p className="text-[10px] uppercase tracking-[0.16em] text-(--fg-muted)">
                 Size
               </p>
               <div className="mt-1.5 flex items-center gap-1.5">
-                <label className="min-w-0 flex-1 text-[10px] text-[var(--fg-muted)]">
+                <label className="min-w-0 flex-1 text-[10px] text-(--fg-muted)">
                   W
                   <input
                     type="number"
@@ -272,7 +272,7 @@ export default function SaveForWebDialog({
                     max={8000}
                     value={width}
                     onChange={(e) => onWidthChange(Number(e.target.value))}
-                    className="mt-1 w-full rounded-sm border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 font-mono text-[12px] text-[var(--fg)] outline-none focus:border-[var(--sage-bright)]"
+                    className="mt-1 w-full rounded-sm border border-(--border) bg-(--bg) px-2 py-1.5 font-mono text-[12px] text-(--fg) outline-none focus:border-(--sage-bright)"
                   />
                 </label>
                 <button
@@ -282,8 +282,8 @@ export default function SaveForWebDialog({
                   onClick={() => setLockAspect((v) => !v)}
                   className={`mt-4 flex size-8 shrink-0 items-center justify-center rounded-sm border ${
                     lockAspect
-                      ? "border-[var(--sage)] bg-[color-mix(in_oklab,var(--sage)_28%,transparent)] text-[var(--gold)]"
-                      : "border-[var(--border)] text-[var(--fg-muted)]"
+                      ? "border-(--sage) bg-[color-mix(in_oklab,var(--sage)_28%,transparent)] text-(--gold)"
+                      : "border-(--border) text-(--fg-muted)"
                   }`}
                 >
                   <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden>
@@ -295,7 +295,7 @@ export default function SaveForWebDialog({
                     />
                   </svg>
                 </button>
-                <label className="min-w-0 flex-1 text-[10px] text-[var(--fg-muted)]">
+                <label className="min-w-0 flex-1 text-[10px] text-(--fg-muted)">
                   H
                   <input
                     type="number"
@@ -303,20 +303,20 @@ export default function SaveForWebDialog({
                     max={8000}
                     value={height}
                     onChange={(e) => onHeightChange(Number(e.target.value))}
-                    className="mt-1 w-full rounded-sm border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 font-mono text-[12px] text-[var(--fg)] outline-none focus:border-[var(--sage-bright)]"
+                    className="mt-1 w-full rounded-sm border border-(--border) bg-(--bg) px-2 py-1.5 font-mono text-[12px] text-(--fg) outline-none focus:border-(--sage-bright)"
                   />
                 </label>
               </div>
-              <p className="mt-1 text-[9px] uppercase tracking-[0.14em] text-[var(--fg-muted)]">
+              <p className="mt-1 text-[9px] uppercase tracking-[0.14em] text-(--fg-muted)">
                 px
               </p>
             </div>
 
             {format !== "png" ? (
-              <label className="block text-[10px] uppercase tracking-[0.16em] text-[var(--fg-muted)]">
+              <label className="block text-[10px] uppercase tracking-[0.16em] text-(--fg-muted)">
                 <span className="flex items-center justify-between gap-2">
                   <span>Quality</span>
-                  <span className="tabular-nums text-[var(--gold)]">
+                  <span className="tabular-nums text-(--gold)">
                     {quality}%
                   </span>
                 </span>
@@ -326,23 +326,23 @@ export default function SaveForWebDialog({
                   max={100}
                   value={quality}
                   onChange={(e) => setQuality(Number(e.target.value))}
-                  className="mt-2 w-full accent-[var(--sage)]"
+                  className="mt-2 w-full accent-(--sage)"
                 />
-                <span className="mt-1 flex justify-between text-[9px] text-[var(--fg-muted)]">
+                <span className="mt-1 flex justify-between text-[9px] text-(--fg-muted)">
                   <span>Decrease</span>
                   <span>Increase</span>
                 </span>
               </label>
             ) : (
-              <p className="text-[10px] leading-relaxed text-[var(--fg-muted)]">
+              <p className="text-[10px] leading-relaxed text-(--fg-muted)">
                 PNG keeps transparency. File size updates with width × height.
               </p>
             )}
 
-            <div className="mt-auto space-y-2 border-t border-[var(--border)] pt-3">
-              <p className="text-[11px] text-[var(--fg-muted)]">
+            <div className="mt-auto space-y-2 border-t border-(--border) pt-3">
+              <p className="text-[11px] text-(--fg-muted)">
                 File size{" "}
-                <span className="font-semibold text-[var(--gold)]">
+                <span className="font-semibold text-(--gold)">
                   {estimating
                     ? "…"
                     : bytes != null
@@ -353,7 +353,7 @@ export default function SaveForWebDialog({
               <button
                 type="button"
                 onClick={handleSave}
-                className="w-full rounded-sm bg-[var(--sage)] px-3 py-2.5 text-[12px] font-semibold tracking-wide text-[#f4f7f5] transition hover:bg-[var(--sage-bright)]"
+                className="w-full rounded-sm bg-(--sage) px-3 py-2.5 text-[12px] font-semibold tracking-wide text-[#f4f7f5] transition hover:bg-(--sage-bright)"
               >
                 Save
               </button>

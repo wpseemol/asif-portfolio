@@ -164,7 +164,7 @@ export default function PremiereDemo({ switcher }: Props) {
   };
 
   return (
-    <div className="vip-premiere overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)] text-white shadow-[0_0_60px_var(--vip-glow)]">
+    <div className="vip-premiere overflow-hidden rounded-sm border border-white/10 bg-(--vip-deep) text-white shadow-[0_0_60px_var(--vip-glow)]">
       <div className="demo-topbar flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 md:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-[#a5b4fc]/20 font-[family-name:var(--font-display)] text-sm text-[#a5b4fc]">
@@ -245,8 +245,8 @@ export default function PremiereDemo({ switcher }: Props) {
             }}
           />
           <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
-          <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-[#070b1c] p-2 md:p-3">
-            <div className="demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 bg-black">
+          <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-transparent p-2 md:p-3">
+            <div className="demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 bg-(--bg)">
               <video
                 ref={videoRef}
                 src={stockVideo.src}

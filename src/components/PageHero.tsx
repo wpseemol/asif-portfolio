@@ -10,16 +10,16 @@ export default function PageHero({
   description,
 }: PageHeroProps) {
   return (
-    <div className="border-b border-[var(--border)] bg-[var(--bg)] pt-28 pb-14 md:pt-36 md:pb-20">
+    <div className="border-b border-(--border) bg-(--bg) pt-28 pb-14 md:pt-36 md:pb-20">
       <div className="site-container">
-        <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
+        <p className="text-xs uppercase tracking-[0.28em] text-(--sage-bright)">
           {eyebrow}
         </p>
-        <h1 className="mt-4 max-w-3xl font-[family-name:var(--font-display)] text-4xl tracking-tight text-[var(--fg)] md:text-6xl">
+        <h1 className="mt-4 max-w-3xl font-[family-name:var(--font-display)] text-4xl tracking-tight text-(--fg) md:text-6xl">
           {title}
         </h1>
         {description ? (
-          <p className="mt-5 max-w-2xl text-base leading-relaxed text-[var(--fg-muted)] md:text-lg">
+          <p className="mt-5 max-w-2xl text-base leading-relaxed text-(--fg-muted) md:text-lg">
             {description}
           </p>
         ) : null}

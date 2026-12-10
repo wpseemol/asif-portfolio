@@ -413,7 +413,7 @@ export default function IllustratorDemo({ switcher }: Props) {
       : "";
 
   return (
-    <div className="vip-illustrator overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)] text-white shadow-[0_0_60px_var(--vip-glow)]">
+    <div className="vip-illustrator overflow-hidden rounded-sm border border-white/10 bg-(--vip-deep) text-white shadow-[0_0_60px_var(--vip-glow)]">
       <div className="demo-topbar flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 md:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-[#5eead4]/20 font-[family-name:var(--font-display)] text-sm text-[#5eead4]">
@@ -546,9 +546,9 @@ export default function IllustratorDemo({ switcher }: Props) {
           />
           <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
             {/* Illustrator-style gray pasteboard */}
-            <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-[#4a4a4a] p-2 md:p-3">
+            <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-transparent p-2 md:p-3">
               {allMinimized ? (
-                <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-black/40 bg-[#3a3a3a] text-center">
+                <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-black/40 bg-(--bg) text-center">
                   <p className="text-sm text-white/70">All documents minimized</p>
                   <p className="text-[11px] uppercase tracking-[0.18em] text-white/40">
                     Click a tab or + New file to restore
@@ -566,7 +566,7 @@ export default function IllustratorDemo({ switcher }: Props) {
               ) : (
               <div
                 ref={viewportRef}
-                className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-black/40 bg-[#4a4a4a] ${zoomCursorClass} ${
+                className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-black/40 bg-(--bg) ${zoomCursorClass} ${
                   panMode
                     ? "cursor-grab active:cursor-grabbing"
                     : tool === "zoom"

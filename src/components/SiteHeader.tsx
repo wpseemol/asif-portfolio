@@ -74,12 +74,12 @@ export default function SiteHeader() {
       <div className="site-container flex h-16 items-center justify-between md:h-20">
         <Link
           href="/"
-          className="font-[family-name:var(--font-display)] text-lg tracking-wide text-[var(--fg)] md:text-xl"
+          className="font-[family-name:var(--font-display)] text-lg tracking-wide text-(--fg) md:text-xl"
         >
           Asif Iqbol Suzon
         </Link>
 
-        <nav className="hidden items-center gap-7 text-sm text-[var(--fg-muted)] md:flex">
+        <nav className="hidden items-center gap-7 text-sm text-(--fg-muted) md:flex">
           {links.map((link) => {
             const active =
               pathname === link.href || pathname.startsWith(`${link.href}/`);
@@ -87,8 +87,8 @@ export default function SiteHeader() {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`transition-colors hover:text-[var(--fg)] ${
-                  active ? "text-[var(--fg)]" : ""
+                className={`transition-colors hover:text-(--fg) ${
+                  active ? "text-(--fg)" : ""
                 }`}
               >
                 {link.label}
@@ -113,7 +113,7 @@ export default function SiteHeader() {
             aria-expanded={open}
             aria-label="Toggle menu"
             onClick={() => setOpen((v) => !v)}
-            className="inline-flex size-9 items-center justify-center border border-[var(--border)] text-[var(--fg)]"
+            className="inline-flex size-9 items-center justify-center border border-(--border) text-(--fg)"
           >
             <span className="sr-only">Menu</span>
             <span className="flex w-4 flex-col gap-1">
@@ -132,13 +132,13 @@ export default function SiteHeader() {
       </div>
 
       {open ? (
-        <div className="border-t border-[var(--border)] bg-[var(--bg)] px-6 py-5 md:hidden">
-          <nav className="flex flex-col gap-4 text-base text-[var(--fg-muted)]">
+        <div className="border-t border-(--border) bg-(--bg) px-6 py-5 md:hidden">
+          <nav className="flex flex-col gap-4 text-base text-(--fg-muted)">
             {links.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="hover:text-[var(--fg)]"
+                className="hover:text-(--fg)"
               >
                 {link.label}
               </Link>
@@ -147,7 +147,7 @@ export default function SiteHeader() {
               href="https://www.facebook.com/asif.iqbol.suzon.2025"
               target="_blank"
               rel="noopener noreferrer"
-              className="pt-2 text-[var(--sage-bright)]"
+              className="pt-2 text-(--sage-bright)"
             >
               Facebook
             </a>

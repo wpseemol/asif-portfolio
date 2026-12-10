@@ -18,7 +18,7 @@ export default function ThemeToggle() {
           : "Toggle color theme"
       }
       title={isDark ? "White mode" : "Dark mode"}
-      className="inline-flex h-9 items-center gap-2 border border-[var(--border)] px-2.5 text-[var(--fg-muted)] transition-colors hover:border-[var(--sage)] hover:text-[var(--fg)]"
+      className="inline-flex h-9 items-center gap-2 border border-(--border) px-2.5 text-(--fg-muted) transition-colors hover:border-(--sage) hover:text-(--fg)"
     >
       {isDark ? (
         <svg

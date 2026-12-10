@@ -30,9 +30,9 @@ export default function AboutPage() {
         description={`${personal.name} — ${personal.role}. I help companies look sharp and stay consistent online.`}
       />
 
-      <section className="bg-[var(--bg)] py-16 md:py-24">
+      <section className="bg-(--bg) py-16 md:py-24">
         <div className="site-container grid gap-12 md:grid-cols-[0.9fr_1.1fr] md:items-center md:gap-16">
-          <div className="relative aspect-[4/5] overflow-hidden bg-[var(--bg-elevated)]">
+          <div className="relative aspect-[4/5] overflow-hidden bg-(--bg-elevated)">
             <Image
               src="/images/asif-portrait.jpg"
               alt={personal.name}
@@ -41,7 +41,7 @@ export default function AboutPage() {
               className="object-cover object-top"
             />
           </div>
-          <div className="space-y-6 text-base leading-relaxed text-[var(--fg-muted)] md:text-lg">
+          <div className="space-y-6 text-base leading-relaxed text-(--fg-muted) md:text-lg">
             <p>
               I focus on three things companies need most: clear visual design,
               video that holds attention, and content that is ready to publish.
@@ -52,26 +52,26 @@ export default function AboutPage() {
               then download what you make. That&apos;s how I prove the craft
               before we work together.
             </p>
-            <ul className="space-y-2 text-sm text-[var(--fg)]">
+            <ul className="space-y-2 text-sm text-(--fg)">
               <li>
-                <span className="text-[var(--fg-muted)]">Availability — </span>
+                <span className="text-(--fg-muted)">Availability — </span>
                 {personal.availability}
               </li>
               <li>
-                <span className="text-[var(--fg-muted)]">Location — </span>
+                <span className="text-(--fg-muted)">Location — </span>
                 {personal.location}
               </li>
               <li>
-                <span className="text-[var(--fg-muted)]">Languages — </span>
+                <span className="text-(--fg-muted)">Languages — </span>
                 {personal.languages.join(" · ")}
               </li>
               <li>
-                <span className="text-[var(--fg-muted)]">Facebook — </span>
+                <span className="text-(--fg-muted)">Facebook — </span>
                 <a
                   href={personal.facebook}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[var(--sage-bright)] underline"
+                  className="text-(--sage-bright) underline"
                 >
                   {personal.facebookHandle}
                 </a>
@@ -79,7 +79,7 @@ export default function AboutPage() {
             </ul>
             <Link
               href="/contact"
-              className="inline-flex items-center bg-[var(--sage)] px-6 py-3 text-sm font-medium tracking-wide text-[#e8e4dc] transition-colors hover:bg-[var(--sage-bright)]"
+              className="inline-flex items-center bg-(--sage) px-6 py-3 text-sm font-medium tracking-wide text-[#e8e4dc] transition-colors hover:bg-(--sage-bright)"
             >
               Start a project
             </Link>
@@ -87,16 +87,16 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className="border-t border-[var(--border)] bg-[var(--bg-elevated)] py-16 md:py-24">
+      <section className="border-t border-(--border) bg-(--bg-elevated) py-16 md:py-24">
         <div className="site-container">
-          <h2 className="font-[family-name:var(--font-display)] text-3xl text-[var(--fg)] md:text-4xl">
+          <h2 className="font-[family-name:var(--font-display)] text-3xl text-(--fg) md:text-4xl">
             What I work on
           </h2>
           <ul className="mt-8 grid gap-3 sm:grid-cols-2 md:grid-cols-4">
             {skills.map((skill) => (
               <li
                 key={skill}
-                className="border border-[var(--border)] bg-[var(--bg)] px-4 py-4 text-sm text-[var(--fg)]"
+                className="border border-(--border) bg-(--bg) px-4 py-4 text-sm text-(--fg)"
               >
                 {skill}
               </li>

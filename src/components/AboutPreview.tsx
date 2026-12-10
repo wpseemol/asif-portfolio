@@ -38,30 +38,30 @@ export default function AboutPreview() {
   return (
     <section
       ref={rootRef}
-      className="relative overflow-hidden bg-[var(--bg)] py-24 md:py-32"
+      className="relative overflow-hidden bg-(--bg) py-24 md:py-32"
     >
       <div
         aria-hidden
-        className="pointer-events-none absolute left-0 top-1/2 size-72 -translate-x-1/3 -translate-y-1/2 rounded-full bg-[var(--sage)]/20 blur-3xl"
+        className="pointer-events-none absolute left-0 top-1/2 size-72 -translate-x-1/3 -translate-y-1/2 rounded-full bg-(--sage)/20 blur-3xl"
       />
       <div className="site-container relative grid gap-12 md:grid-cols-[0.9fr_1.1fr] md:gap-16">
         <div data-about>
-          <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
+          <p className="text-xs uppercase tracking-[0.28em] text-(--sage-bright)">
             About
           </p>
-          <h2 className="mt-4 font-[family-name:var(--font-display)] text-4xl tracking-tight text-[var(--fg)] md:text-5xl">
+          <h2 className="mt-4 font-[family-name:var(--font-display)] text-4xl tracking-tight text-(--fg) md:text-5xl">
             Design with clarity.
             <br />
             Edit with rhythm.
           </h2>
           <Link
             href="/about"
-            className="mt-8 inline-block text-sm text-[var(--sage-bright)] hover:text-[var(--fg)]"
+            className="mt-8 inline-block text-sm text-(--sage-bright) hover:text-(--fg)"
           >
             More about me →
           </Link>
         </div>
-        <div className="space-y-6 text-base leading-relaxed text-[var(--fg-muted)] md:text-lg">
+        <div className="space-y-6 text-base leading-relaxed text-(--fg-muted) md:text-lg">
           <p data-about>
             I&apos;m Asif Iqbol Suzon — a graphic designer, video editor, and
             content creator helping companies shape how they look and sound

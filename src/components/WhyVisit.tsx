@@ -36,17 +36,17 @@ export default function WhyVisit() {
   return (
     <section
       ref={rootRef}
-      className="border-t border-[var(--border)] bg-[var(--bg)] py-20 md:py-28"
+      className="border-t border-(--border) bg-(--bg) py-20 md:py-28"
     >
       <div className="site-container">
         <div data-why className="max-w-2xl">
-          <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
+          <p className="text-xs uppercase tracking-[0.28em] text-(--sage-bright)">
             Why visit
           </p>
-          <h2 className="mt-4 font-[family-name:var(--font-display)] text-3xl tracking-tight text-[var(--fg)] md:text-5xl">
+          <h2 className="mt-4 font-[family-name:var(--font-display)] text-3xl tracking-tight text-(--fg) md:text-5xl">
             Real value before you message me
           </h2>
-          <p className="mt-4 text-[var(--fg-muted)]">
+          <p className="mt-4 text-(--fg-muted)">
             This site isn&apos;t just a brochure — you can edit stock photos,
             build a logo, and scrub a video edit, then download what you made.
           </p>
@@ -57,12 +57,12 @@ export default function WhyVisit() {
             <li
               key={item.title}
               data-why
-              className="border border-[var(--border)] bg-[var(--bg-elevated)] p-6"
+              className="border border-(--border) bg-(--bg-elevated) p-6"
             >
-              <h3 className="font-[family-name:var(--font-display)] text-xl text-[var(--fg)]">
+              <h3 className="font-[family-name:var(--font-display)] text-xl text-(--fg)">
                 {item.title}
               </h3>
-              <p className="mt-3 text-sm leading-relaxed text-[var(--fg-muted)]">
+              <p className="mt-3 text-sm leading-relaxed text-(--fg-muted)">
                 {item.copy}
               </p>
             </li>
@@ -87,7 +87,7 @@ export default function WhyVisit() {
           </MagneticButton>
           <Link
             href="#studios"
-            className="inline-flex items-center px-2 text-sm text-[var(--sage-bright)]"
+            className="inline-flex items-center px-2 text-sm text-(--sage-bright)"
           >
             Jump to demos →
           </Link>

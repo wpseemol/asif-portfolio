@@ -40,7 +40,7 @@ export default function Hero() {
     <section
       id="top"
       ref={rootRef}
-      className="relative min-h-[100svh] overflow-hidden bg-[var(--bg)]"
+      className="relative min-h-[100svh] overflow-hidden bg-(--bg)"
     >
       <div
         data-hero-portrait
@@ -56,11 +56,11 @@ export default function Hero() {
         />
         <div
           aria-hidden
-          className="absolute inset-0 bg-gradient-to-r from-[var(--hero-scrim-from)] via-[var(--overlay-mid)] to-[var(--overlay-soft)]"
+          className="absolute inset-0 bg-gradient-to-r from-(--hero-scrim-from) via-(--overlay-mid) to-(--overlay-soft)"
         />
         <div
           aria-hidden
-          className="absolute inset-0 bg-gradient-to-t from-[var(--hero-scrim-from)] via-transparent to-[var(--overlay-soft)]"
+          className="absolute inset-0 bg-gradient-to-t from-(--hero-scrim-from) via-transparent to-(--overlay-soft)"
         />
       </div>
 
@@ -75,7 +75,7 @@ export default function Hero() {
         <div className="max-w-xl">
           <p
             data-hero-brand
-            className="font-[family-name:var(--font-display)] text-5xl leading-[0.95] tracking-tight text-[var(--fg)] sm:text-6xl md:text-7xl lg:text-8xl"
+            className="font-[family-name:var(--font-display)] text-5xl leading-[0.95] tracking-tight text-(--fg) sm:text-6xl md:text-7xl lg:text-8xl"
           >
             Asif Iqbol
             <br />
@@ -83,13 +83,13 @@ export default function Hero() {
           </p>
           <h1
             data-hero-line
-            className="mt-6 max-w-md font-[family-name:var(--font-body)] text-lg text-[var(--fg)]/90 md:text-xl"
+            className="mt-6 max-w-md font-[family-name:var(--font-body)] text-lg text-(--fg)/90 md:text-xl"
           >
             Graphic design, video, and content that move your brand.
           </h1>
           <p
             data-hero-sub
-            className="mt-4 max-w-sm text-sm leading-relaxed text-[var(--fg-muted)] md:text-base"
+            className="mt-4 max-w-sm text-sm leading-relaxed text-(--fg-muted) md:text-base"
           >
             Visual identity, edits, and stories built for companies that want to
             stand out.
@@ -116,7 +116,7 @@ export default function Hero() {
           </div>
           <p
             data-hero-hint
-            className="mt-10 text-xs uppercase tracking-[0.22em] text-[var(--fg-muted)]"
+            className="mt-10 text-xs uppercase tracking-[0.22em] text-(--fg-muted)"
           >
             Click background orbs · scroll to edit stock media
           </p>
@@ -128,7 +128,7 @@ export default function Hero() {
         className="pointer-events-none absolute right-6 top-24 z-10 grid grid-cols-4 gap-1.5 opacity-60 md:right-10 md:top-28 md:grid-cols-5"
       >
         {Array.from({ length: 20 }).map((_, i) => (
-          <span key={i} className="size-1 rounded-full bg-[var(--fg)]/70" />
+          <span key={i} className="size-1 rounded-full bg-(--fg)/70" />
         ))}
       </div>
     </section>

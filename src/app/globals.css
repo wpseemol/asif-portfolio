@@ -116,28 +116,28 @@ a {
   text-underline-offset: 0.2em;
 }
 
-/* VIP tool accent themes */
+/* VIP tool accent themes — deep/mid match site --bg / --bg-elevated */
 .vip-photoshop {
   --vip: #31a8ff;
-  --vip-deep: #001e36;
-  --vip-mid: #0d2b45;
-  --vip-glow: rgba(49, 168, 255, 0.35);
+  --vip-deep: var(--bg-elevated);
+  --vip-mid: var(--bg);
+  --vip-glow: color-mix(in oklab, #31a8ff 35%, transparent);
 }
 
 .vip-illustrator {
   /* Cool cyan — matches cool suite (not warm red/orange) */
   --vip: #5eead4;
-  --vip-deep: #042028;
-  --vip-mid: #0a3340;
-  --vip-glow: rgba(94, 234, 212, 0.32);
+  --vip-deep: var(--bg-elevated);
+  --vip-mid: var(--bg);
+  --vip-glow: color-mix(in oklab, #5eead4 32%, transparent);
 }
 
 .vip-premiere {
   /* Cool violet — same cool family as Illustrator / suite */
   --vip: #a5b4fc;
-  --vip-deep: #0b1028;
-  --vip-mid: #151a3a;
-  --vip-glow: rgba(165, 180, 252, 0.35);
+  --vip-deep: var(--bg-elevated);
+  --vip-mid: var(--bg);
+  --vip-glow: color-mix(in oklab, #a5b4fc 35%, transparent);
 }
 
 /* GSAP button__flair — background grows from cursor */
@@ -343,14 +343,22 @@ a {
   box-sizing: border-box;
 }
 
-/* Photopea-style: dark workspace; checkerboard only on the document */
+/* Photopea-style workspace using site primary surfaces */
 .vip-photoshop .demo-viewport {
-  background: #1e1e1e;
+  background: var(--bg);
   background-image: none;
 }
 
-.vip-photoshop .demo-canvas-pad {
-  background: #2b2b2b;
+.vip-photoshop .demo-canvas-pad,
+.vip-illustrator .demo-canvas-pad,
+.vip-premiere .demo-canvas-pad {
+  background: color-mix(in oklab, var(--bg) 88%, black);
+}
+
+.vip-illustrator .demo-viewport,
+.vip-premiere .demo-viewport {
+  background: var(--bg);
+  background-image: none;
 }
 
 /* Document / Type bg matches the website (dots on --bg); shows through transparent pixels */

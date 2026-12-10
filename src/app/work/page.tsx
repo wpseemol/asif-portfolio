@@ -18,24 +18,24 @@ export default function WorkPage() {
         description="Demo case studies showing the kind of design, video, and content work I deliver for companies."
       />
 
-      <section className="bg-[var(--bg)] py-16 md:py-24">
+      <section className="bg-(--bg) py-16 md:py-24">
         <div className="site-container">
-          <ul className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
+          <ul className="divide-y divide-(--border) border-y border-(--border)">
             {workItems.map((item) => (
               <li
                 key={item.slug}
                 className="grid gap-3 py-8 md:grid-cols-[1.3fr_0.7fr_0.5fr_1.5fr] md:items-baseline md:gap-8"
               >
-                <h2 className="font-[family-name:var(--font-display)] text-2xl text-[var(--fg)] md:text-3xl">
+                <h2 className="font-[family-name:var(--font-display)] text-2xl text-(--fg) md:text-3xl">
                   {item.title}
                 </h2>
-                <p className="text-sm text-[var(--sage-bright)]">
+                <p className="text-sm text-(--sage-bright)">
                   {item.category}
                 </p>
-                <p className="text-sm text-[var(--fg-muted)]">
+                <p className="text-sm text-(--fg-muted)">
                   {item.client} · {item.year}
                 </p>
-                <p className="text-[var(--fg-muted)]">{item.summary}</p>
+                <p className="text-(--fg-muted)">{item.summary}</p>
               </li>
             ))}
           </ul>
@@ -43,13 +43,13 @@ export default function WorkPage() {
           <div className="mt-14 flex flex-wrap gap-4">
             <Link
               href="/services"
-              className="inline-flex items-center border border-[var(--border)] px-6 py-3 text-sm text-[var(--fg)] transition-colors hover:border-[var(--fg-muted)]"
+              className="inline-flex items-center border border-(--border) px-6 py-3 text-sm text-(--fg) transition-colors hover:border-(--fg-muted)"
             >
               View services
             </Link>
             <Link
               href="/contact"
-              className="inline-flex items-center bg-[var(--sage)] px-6 py-3 text-sm font-medium tracking-wide text-[#e8e4dc] transition-colors hover:bg-[var(--sage-bright)]"
+              className="inline-flex items-center bg-(--sage) px-6 py-3 text-sm font-medium tracking-wide text-[#e8e4dc] transition-colors hover:bg-(--sage-bright)"
             >
               Start a project
             </Link>

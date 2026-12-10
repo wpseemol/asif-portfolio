@@ -39,45 +39,45 @@ export default function ServicesPreview() {
   return (
     <section
       ref={rootRef}
-      className="relative border-t border-[var(--border)] bg-[var(--bg-elevated)] py-24 md:py-32"
+      className="relative border-t border-(--border) bg-(--bg-elevated) py-24 md:py-32"
     >
       <div className="site-container">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
+            <p className="text-xs uppercase tracking-[0.28em] text-(--sage-bright)">
               Services
             </p>
-            <h2 className="mt-4 max-w-2xl font-[family-name:var(--font-display)] text-4xl tracking-tight text-[var(--fg)] md:text-5xl">
+            <h2 className="mt-4 max-w-2xl font-[family-name:var(--font-display)] text-4xl tracking-tight text-(--fg) md:text-5xl">
               Creative work for your company
             </h2>
           </div>
           <Link
             href="/services"
-            className="text-sm text-[var(--sage-bright)] transition-colors hover:text-[var(--fg)]"
+            className="text-sm text-(--sage-bright) transition-colors hover:text-(--fg)"
           >
             See all services →
           </Link>
         </div>
 
-        <ul className="mt-16 divide-y divide-[var(--border)] border-y border-[var(--border)]">
+        <ul className="mt-16 divide-y divide-(--border) border-y border-(--border)">
           {services.map((service) => (
             <li
               key={service.slug}
               data-service
               className="group grid gap-4 py-10 md:grid-cols-[5rem_1fr_1.4fr_auto] md:items-baseline md:gap-10"
             >
-              <span className="font-[family-name:var(--font-display)] text-sm tracking-widest text-[var(--sage)]">
+              <span className="font-[family-name:var(--font-display)] text-sm tracking-widest text-(--sage)">
                 {service.number}
               </span>
-              <h3 className="font-[family-name:var(--font-display)] text-2xl text-[var(--fg)] transition-colors group-hover:text-[var(--sage-bright)] md:text-3xl">
+              <h3 className="font-[family-name:var(--font-display)] text-2xl text-(--fg) transition-colors group-hover:text-(--sage-bright) md:text-3xl">
                 {service.title}
               </h3>
-              <p className="leading-relaxed text-[var(--fg-muted)]">
+              <p className="leading-relaxed text-(--fg-muted)">
                 {service.summary}
               </p>
               <Link
                 href={`/services#${service.slug}`}
-                className="text-sm text-[var(--fg-muted)] transition-colors hover:text-[var(--fg)]"
+                className="text-sm text-(--fg-muted) transition-colors hover:text-(--fg)"
               >
                 Details
               </Link>
