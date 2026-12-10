@@ -6,6 +6,9 @@ import {
   DemoServiceAside,
   DemoServiceBottom,
 } from "@/components/demos/DemoServiceDock";
+import DemoToolRail, {
+  photoshopTools,
+} from "@/components/demos/DemoToolRail";
 import { downloadDataUrl, stockPhotos } from "@/lib/demo-assets";
 import { photoPalettes } from "@/lib/demo-palettes";
 import { removeBackgroundBasic } from "@/lib/bg-remove";
@@ -52,6 +55,7 @@ export default function PhotoshopDemo() {
     "Space+wheel zoom · Space+drag move · Ctrl ± zoom",
   );
   const [bgRemoved, setBgRemoved] = useState(false);
+  const [tool, setTool] = useState("crop");
 
   useEffect(() => {
     zoomRef.current = zoom;
@@ -346,7 +350,12 @@ export default function PhotoshopDemo() {
     const viewport = viewportRef.current;
     if (!viewport) return;
 
-    if (spaceRef.current || e.button === 1) {
+    if (
+      spaceRef.current ||
+      e.button === 1 ||
+      tool === "hand" ||
+      tool === "move"
+    ) {
       dragRef.current = {
         mode: "pan",
         startX: e.clientX,
@@ -358,7 +367,12 @@ export default function PhotoshopDemo() {
       return;
     }
 
-    if (cropped || !crop) return;
+    if (tool === "zoom") {
+      zoomByStep(e.shiftKey ? -1 : 1);
+      return;
+    }
+
+    if (cropped || !crop || tool !== "crop") return;
     const { x, y } = pointerPos(e);
     const inside =
       x >= crop.x &&
@@ -482,11 +496,24 @@ export default function PhotoshopDemo() {
     next.src = cutout.toDataURL("image/png");
   };
 
-  const cursorClass = spaceHeld
+  const panMode = spaceHeld || tool === "hand" || tool === "move";
+  const cursorClass = panMode
     ? "cursor-grab"
-    : cropped
-      ? "cursor-default"
-      : "cursor-crosshair";
+    : tool === "zoom"
+      ? "cursor-zoom-in"
+      : cropped
+        ? "cursor-default"
+        : "cursor-crosshair";
+
+  const selectTool = (id: string) => {
+    setTool(id);
+    if (id === "zoom") setHint("Zoom tool · click + / − buttons or Space+wheel");
+    else if (id === "hand" || id === "move")
+      setHint("Hand / Move · drag to pan the canvas");
+    else if (id === "crop")
+      setHint("Crop tool · drag on image to set crop");
+    else setHint(`${id} selected · demo preview tool`);
+  };
 
   return (
     <div className="vip-photoshop overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)] text-white shadow-[0_0_60px_var(--vip-glow)]">
@@ -500,7 +527,7 @@ export default function PhotoshopDemo() {
               Photoshop demo
             </p>
             <p className="text-sm text-white/70">
-              Zoom · Space move · BG remove · crop · download
+              Tools · zoom · Space move · crop · download
             </p>
           </div>
         </div>
@@ -618,11 +645,18 @@ export default function PhotoshopDemo() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_220px]">
-          <div className="relative bg-[#001018] p-3 md:p-4">
+        <div className="flex min-w-0 flex-1">
+          <DemoToolRail
+            accent="#31a8ff"
+            tools={photoshopTools}
+            active={tool}
+            onSelect={selectTool}
+          />
+          <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
+          <div className="relative bg-[#001018] p-2 md:p-3">
             <div
               ref={viewportRef}
-              className={`demo-viewport relative h-[var(--demo-h,380px)] min-h-[280px] overflow-hidden border border-white/10 bg-[#00080e] ${cursorClass} ${spaceHeld ? "cursor-grab active:cursor-grabbing" : ""}`}
+              className={`demo-viewport relative h-[var(--demo-h,340px)] min-h-[260px] overflow-hidden border border-white/10 bg-[#00080e] ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
@@ -709,6 +743,7 @@ export default function PhotoshopDemo() {
               />
             </label>
           </aside>
+          </div>
         </div>
         <DemoServiceAside tool="photoshop" />
       </div>

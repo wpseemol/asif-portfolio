@@ -6,6 +6,9 @@ import {
   DemoServiceAside,
   DemoServiceBottom,
 } from "@/components/demos/DemoServiceDock";
+import DemoToolRail, {
+  illustratorTools,
+} from "@/components/demos/DemoToolRail";
 import { useZoomPan } from "@/hooks/useZoomPan";
 import { downloadDataUrl, stockIcons } from "@/lib/demo-assets";
 
@@ -153,6 +156,7 @@ export default function IllustratorDemo() {
   const [showIcon, setShowIcon] = useState(true);
   const [showText, setShowText] = useState(true);
   const [objectOffset, setObjectOffset] = useState({ x: 0, y: 0 });
+  const [tool, setTool] = useState("select");
   const objectDrag = useRef<{
     active: boolean;
     startX: number;
@@ -204,12 +208,16 @@ export default function IllustratorDemo() {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    if (isSpace() || e.button === 1) {
+    if (isSpace() || e.button === 1 || tool === "hand") {
       startPan(e.clientX, e.clientY);
       viewport.setPointerCapture(e.pointerId);
       return;
     }
-    // Drag logo object on artboard
+    if (tool === "zoom") {
+      zoomByStep(e.shiftKey ? -1 : 1);
+      return;
+    }
+    // Drag logo object on artboard (select / type / shapes)
     objectDrag.current = {
       active: true,
       startX: e.clientX,
@@ -298,14 +306,23 @@ export default function IllustratorDemo() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_260px]">
-          <div className="relative bg-[#1a0500] p-3 md:p-4">
+        <div className="flex min-w-0 flex-1">
+          <DemoToolRail
+            accent="#ff9a00"
+            tools={illustratorTools}
+            active={tool}
+            onSelect={setTool}
+          />
+          <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_240px]">
+          <div className="relative bg-[#1a0500] p-2 md:p-3">
             <div
               ref={viewportRef}
-              className={`demo-viewport relative h-[var(--demo-h,380px)] min-h-[280px] overflow-hidden border border-white/10 ${
-                spaceHeld
+              className={`demo-viewport relative h-[var(--demo-h,340px)] min-h-[260px] overflow-hidden border border-white/10 ${
+                spaceHeld || tool === "hand"
                   ? "cursor-grab active:cursor-grabbing"
-                  : "cursor-move"
+                  : tool === "zoom"
+                    ? "cursor-zoom-in"
+                    : "cursor-move"
               }`}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
@@ -592,6 +609,7 @@ export default function IllustratorDemo() {
               </div>
             </div>
           </aside>
+          </div>
         </div>
         <DemoServiceAside tool="illustrator" />
       </div>

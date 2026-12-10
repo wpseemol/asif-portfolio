@@ -262,10 +262,19 @@ a {
   overflow-x: clip;
 }
 
+.studio-frame {
+  margin-inline: auto;
+}
+
 .demo-viewport {
-  height: var(--demo-h, 380px);
-  min-height: 280px;
+  height: var(--demo-h, 340px);
+  min-height: 260px;
+  width: 100%;
   opacity: 1 !important;
   visibility: visible !important;
   transition: none;
+}
+
+.demo-tool-rail {
+  min-height: 100%;
 }

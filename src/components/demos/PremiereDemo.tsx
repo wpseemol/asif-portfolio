@@ -7,6 +7,9 @@ import {
   DemoServiceAside,
   DemoServiceBottom,
 } from "@/components/demos/DemoServiceDock";
+import DemoToolRail, {
+  premiereTools,
+} from "@/components/demos/DemoToolRail";
 import { downloadDataUrl, stockVideo } from "@/lib/demo-assets";
 
 const clips = [
@@ -24,6 +27,7 @@ export default function PremiereDemo() {
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(12);
   const [filter, setFilter] = useState<"none" | "cool" | "warm" | "mono">("cool");
+  const [tool, setTool] = useState("select");
 
   useEffect(() => {
     const video = videoRef.current;
@@ -174,9 +178,23 @@ export default function PremiereDemo() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1.15fr_0.85fr]">
-          <div className="relative bg-[#05051a] p-4">
-            <div className="demo-viewport h-[var(--demo-h,380px)] min-h-[280px] overflow-hidden rounded-sm border border-white/10 bg-black">
+        <div className="flex min-w-0 flex-1">
+          <DemoToolRail
+            accent="#9999ff"
+            tools={premiereTools}
+            active={tool}
+            onSelect={(id) => {
+              setTool(id);
+              if (id === "razor") {
+                // Demo cue: razor focuses scrubbing
+                videoRef.current?.pause();
+                setPlaying(false);
+              }
+            }}
+          />
+          <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1.15fr_0.85fr]">
+          <div className="relative bg-[#05051a] p-3 md:p-4">
+            <div className="demo-viewport h-[var(--demo-h,340px)] min-h-[260px] overflow-hidden rounded-sm border border-white/10 bg-black">
               <video
                 ref={videoRef}
                 src={stockVideo.src}
@@ -187,7 +205,7 @@ export default function PremiereDemo() {
               />
             </div>
             <p className="mt-2 text-[10px] uppercase tracking-[0.18em] text-white/40">
-              {stockVideo.credit} · filter: {filter}
+              {stockVideo.credit} · tool: {tool} · filter: {filter}
             </p>
           </div>
 
@@ -217,7 +235,9 @@ export default function PremiereDemo() {
             </p>
             <div
               ref={trackRef}
-              className="relative mt-4 cursor-ew-resize space-y-3"
+              className={`relative mt-4 space-y-3 ${
+                tool === "hand" ? "cursor-grab" : "cursor-ew-resize"
+              }`}
               onPointerDown={scrub}
             >
               <div className="relative h-14 rounded-sm bg-white/5">
@@ -271,9 +291,10 @@ export default function PremiereDemo() {
               </div>
             </div>
             <p className="mt-4 text-xs leading-relaxed text-white/55">
-              Click the timeline to scrub. Play the stock clip, try looks, then
-              download a still.
+              Left tools mimic Premiere. Click the timeline to scrub, play the
+              clip, try looks, then download a still.
             </p>
+          </div>
           </div>
         </div>
         <DemoServiceAside tool="premiere" />
