@@ -1567,27 +1567,13 @@ export default function PhotoshopDemo({ switcher }: Props) {
     paintLayerRef.current = null;
     const canvas = canvasRef.current;
     if (canvas) {
-      const w = 640;
-      const h = 480;
-      canvas.width = w;
-      canvas.height = h;
+      // Transparent canvas so Photoshop-style checkerboard shows through
+      canvas.width = 640;
+      canvas.height = 480;
       const ctx = canvas.getContext("2d");
-      if (ctx) {
-        const tile = 16;
-        for (let y = 0; y < h; y += tile) {
-          for (let x = 0; x < w; x += tile) {
-            ctx.fillStyle =
-              (x / tile + y / tile) % 2 === 0 ? "#0a1520" : "#0d1a28";
-            ctx.fillRect(x, y, tile, tile);
-          }
-        }
-        ctx.fillStyle = "rgba(49,168,255,0.55)";
-        ctx.font = "14px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("Blank document — Upload or pick a stock image", w / 2, h / 2);
-      }
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
     }
-    setHint("Blank · Upload image or click a stock thumbnail to edit");
+    setHint("Blank · transparent canvas · Upload or pick a stock image");
   }, [pushHistory]);
 
   const openNewDoc = () => {
@@ -1858,11 +1844,13 @@ export default function PhotoshopDemo({ switcher }: Props) {
             onSelect={selectTool}
           />
           <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_220px]">
-            <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-[#001018] p-2 md:p-3">
+            <div className="demo-canvas-pad relative flex min-h-0 flex-col p-2 md:p-3">
               {allMinimized || activeDoc?.minimized ? (
-                <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-white/10 bg-[#00080e] text-center">
-                  <p className="text-sm text-white/70">Document minimized</p>
-                  <p className="text-[11px] uppercase tracking-[0.18em] text-white/40">
+                <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-white/10 text-center">
+                  <p className="rounded-sm bg-black/55 px-3 py-1.5 text-sm text-white/85">
+                    Document minimized
+                  </p>
+                  <p className="rounded-sm bg-black/45 px-2 py-1 text-[11px] uppercase tracking-[0.18em] text-white/70">
                     Click a tab or + New file to restore
                   </p>
                   <button
@@ -1884,7 +1872,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
               ) : (
                 <div
                   ref={viewportRef}
-                  className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 bg-[#00080e] ${zoomCursorClass} ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
+                  className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 ${zoomCursorClass} ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
                   onPointerEnter={() => {
                     hoverRef.current = true;
                   }}
@@ -2019,9 +2007,11 @@ export default function PhotoshopDemo({ switcher }: Props) {
                     ) : null}
                   </div>
                   {!hasImage ? (
-                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#00080e]/80 px-4 text-center">
-                      <p className="text-sm text-white/80">Blank document</p>
-                      <p className="text-[11px] uppercase tracking-[0.16em] text-white/45">
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
+                      <p className="rounded-sm bg-black/55 px-3 py-1.5 text-sm text-white/90 shadow-sm">
+                        Blank document · transparent
+                      </p>
+                      <p className="rounded-sm bg-black/45 px-2.5 py-1 text-[11px] uppercase tracking-[0.16em] text-white/75">
                         Upload or pick a stock image to edit
                       </p>
                     </div>
