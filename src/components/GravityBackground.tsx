@@ -14,6 +14,7 @@ type Bubble = {
   bursting: boolean;
   born: number;
   scale: number;
+  fade: number;
   slot: number;
   icon: THREE.Group | null;
 };
@@ -50,10 +51,11 @@ const GLASS_AMBER = [0xf0d4a8, 0xe8c89a, 0xd4b07a, 0xf5e0b8];
 const INITIAL_COUNT = 55;
 const TARGET_COUNT = 50;
 const MAX_COUNT = 60;
-const MAX_ICONS = 8;
-const MAX_DROPLETS = 40;
+const MAX_ICONS = ICON_SRCS.length;
+const MAX_DROPLETS = 48;
 const CLICK_SPAWN_MIN = 5;
 const CLICK_SPAWN_MAX = 10;
+const DRAG_THRESHOLD = 0.025;
 
 function randomRadius() {
   const roll = Math.random();
@@ -245,8 +247,6 @@ export default function GravityBackground() {
       let lastPt = 0;
       let throwVx = 0;
       let throwVy = 0;
-      let lastTapAt = 0;
-      let lastTapBubble: Bubble | null = null;
       let hoverBubble: Bubble | null = null;
       let frame = 0;
       let iconCount = 0;
@@ -255,6 +255,10 @@ export default function GravityBackground() {
       let prevPointerWX = 0;
       let prevPointerWY = 0;
       let pointerActive = false;
+      let pressBubble: Bubble | null = null;
+      let pressX = 0;
+      let pressY = 0;
+      let didDrag = false;
 
       const CURSOR_GUN = "url(/cursors/gun-32.png?v=black) 1 14, pointer";
       const CURSOR_IDLE = "crosshair";
@@ -307,7 +311,7 @@ export default function GravityBackground() {
 
         if (markColor) {
           fillColor.setHex(b.color);
-          if (b.bursting) fillColor.multiplyScalar(0.4);
+          if (b.bursting) fillColor.multiplyScalar(Math.max(0.05, b.fade));
           fills.setColorAt(b.slot, fillColor);
           if (fills.instanceColor) fills.instanceColor.needsUpdate = true;
         }
@@ -401,7 +405,9 @@ export default function GravityBackground() {
       const boom = (b: Bubble) => {
         if (b.bursting) return;
         b.bursting = true;
-        for (let i = 0; i < 6; i++) spawnDroplet(b.x, b.y);
+        b.fade = 1;
+        for (let i = 0; i < 8; i++) spawnDroplet(b.x, b.y);
+        syncInstance(b, true);
       };
 
       const spawnBubble = (opts?: {
@@ -443,20 +449,22 @@ export default function GravityBackground() {
           bursting: false,
           born: performance.now(),
           scale: impulse ? 0.2 : 1,
+          fade: 1,
           slot,
           icon: null,
         };
 
         const wantIcon =
-          opts?.withIcon ??
-          (iconTextures.length > 0 &&
+          opts?.withIcon === true ||
+          (opts?.withIcon !== false &&
+            iconTextures.length > 0 &&
             iconCount < MAX_ICONS &&
-            radius > 0.075 &&
-            Math.random() < 0.16);
+            radius > 0.065 &&
+            Math.random() < 0.35);
         if (wantIcon && iconTextures.length > 0 && iconCount < MAX_ICONS) {
           const tex =
             iconTextures[Math.floor(Math.random() * iconTextures.length)];
-          b.icon = makeGlassIcon(radius, tex);
+          b.icon = makeGlassIcon(Math.max(radius, 0.07), tex);
           scene.add(b.icon);
           iconCount += 1;
         }
@@ -469,7 +477,7 @@ export default function GravityBackground() {
       const removeBubble = (index: number) => {
         const b = bubbles[index];
         if (grabbed === b) grabbed = null;
-        if (lastTapBubble === b) lastTapBubble = null;
+        if (pressBubble === b) pressBubble = null;
         if (hoverBubble === b) hoverBubble = null;
         disposeIcon(b);
         if (b.slot >= 0) {
@@ -478,6 +486,36 @@ export default function GravityBackground() {
           b.slot = -1;
         }
         bubbles.splice(index, 1);
+      };
+
+      const makeRoom = (need: number) => {
+        if (freeSlots.length >= need) return;
+        // Instantly free oldest bubbles (prefer no-icon) so create always works
+        while (freeSlots.length < need && bubbles.length > 0) {
+          let victim = -1;
+          let bestBorn = Infinity;
+          for (let i = 0; i < bubbles.length; i++) {
+            const b = bubbles[i];
+            if (b.bursting || grabbed === b) continue;
+            const score = b.born + (b.icon ? 1e12 : 0);
+            if (score < bestBorn) {
+              bestBorn = score;
+              victim = i;
+            }
+          }
+          if (victim < 0) break;
+          const doomed = bubbles[victim];
+          for (let i = 0; i < 5; i++) spawnDroplet(doomed.x, doomed.y);
+          removeBubble(victim);
+        }
+      };
+
+      const attachIcon = (b: Bubble, tex: THREE.Texture) => {
+        if (b.icon || b.bursting) return;
+        b.icon = makeGlassIcon(b.radius, tex);
+        scene.add(b.icon);
+        iconCount += 1;
+        syncInstance(b, true);
       };
 
       const hitTest = (wx: number, wy: number): Bubble | null => {
@@ -544,7 +582,8 @@ export default function GravityBackground() {
         const n =
           CLICK_SPAWN_MIN +
           Math.floor(Math.random() * (CLICK_SPAWN_MAX - CLICK_SPAWN_MIN + 1));
-        const room = Math.min(n, freeSlots.length, MAX_COUNT - aliveCount());
+        makeRoom(n);
+        const room = Math.min(n, freeSlots.length);
         for (let i = 0; i < room; i++) {
           const ang = Math.random() * Math.PI * 2;
           const dist = Math.random() * 0.12;
@@ -552,16 +591,28 @@ export default function GravityBackground() {
             impulse: true,
             worldX: wx + Math.cos(ang) * dist,
             worldY: wy + Math.sin(ang) * dist,
+            withIcon:
+              iconTextures.length > 0 &&
+              iconCount < MAX_ICONS &&
+              Math.random() < 0.45,
           });
         }
       };
 
       const seed = prefersReduced ? 28 : INITIAL_COUNT;
       for (let i = 0; i < seed; i++) {
+        // Seed enough larger bubbles so every icon can fit
+        const forceLarge = i < MAX_ICONS;
         spawnBubble({
           nx: Math.random(),
           ny: 0.3 + Math.random() * 0.7,
+          withIcon: false,
         });
+        if (forceLarge) {
+          const b = bubbles[bubbles.length - 1];
+          if (b && b.radius < 0.08) b.radius = 0.085 + Math.random() * 0.04;
+          syncInstance(b, true);
+        }
       }
 
       void Promise.all(
@@ -572,18 +623,25 @@ export default function GravityBackground() {
           if (tex) iconTextures.push(tex);
         }
         if (!iconTextures.length) return;
+        // Put EVERY icon inside a bubble (one each)
         const candidates = bubbles
-          .filter((b) => !b.icon && !b.bursting && b.radius > 0.075)
-          .sort(() => Math.random() - 0.5);
-        const n = Math.min(MAX_ICONS, 5);
-        for (let i = 0; i < Math.min(n, candidates.length); i++) {
-          const b = candidates[i];
-          const tex =
-            iconTextures[Math.floor(Math.random() * iconTextures.length)];
-          b.icon = makeGlassIcon(b.radius, tex);
-          scene.add(b.icon);
-          iconCount += 1;
-          syncInstance(b, true);
+          .filter((b) => !b.icon && !b.bursting)
+          .sort((a, c) => c.radius - a.radius);
+        for (let i = 0; i < iconTextures.length; i++) {
+          let b = candidates[i];
+          if (!b) {
+            b =
+              spawnBubble({
+                impulse: true,
+                fromTop: true,
+                nx: 0.15 + Math.random() * 0.7,
+                withIcon: false,
+              }) ?? undefined;
+            if (b) b.radius = 0.09 + Math.random() * 0.04;
+          }
+          if (!b) break;
+          if (b.radius < 0.07) b.radius = 0.08;
+          attachIcon(b, iconTextures[i]);
         }
       });
 
@@ -593,26 +651,20 @@ export default function GravityBackground() {
         pointerWX = prevPointerWX = x;
         pointerWY = prevPointerWY = y;
         pointerActive = true;
+        didDrag = false;
+        pressX = x;
+        pressY = y;
         const hit = hitTest(x, y);
-        const now = performance.now();
 
         if (hit) {
-          if (lastTapBubble === hit && now - lastTapAt < 380) {
-            boom(hit);
-            lastTapBubble = null;
-            lastTapAt = 0;
-            setCursor(CURSOR_IDLE);
-            return;
-          }
-          lastTapBubble = hit;
-          lastTapAt = now;
+          pressBubble = hit;
           grabbed = hit;
           grabPointerId = e.pointerId;
           hit.vx = 0;
           hit.vy = 0;
           lastPx = x;
           lastPy = y;
-          lastPt = now;
+          lastPt = performance.now();
           throwVx = 0;
           throwVy = 0;
           try {
@@ -625,7 +677,8 @@ export default function GravityBackground() {
           return;
         }
 
-        lastTapBubble = null;
+        // Empty background → create bubbles
+        pressBubble = null;
         if (!prefersReduced) spawnBurstAt(x, y);
       };
 
@@ -638,6 +691,9 @@ export default function GravityBackground() {
         pointerActive = true;
 
         if (grabbed && grabPointerId === e.pointerId) {
+          const dragDist = Math.hypot(x - pressX, y - pressY);
+          if (dragDist > DRAG_THRESHOLD) didDrag = true;
+
           const now = performance.now();
           const dt = Math.max(8, now - lastPt);
           throwVx = ((x - lastPx) / dt) * 16;
@@ -650,7 +706,6 @@ export default function GravityBackground() {
           lastPy = y;
           lastPt = now;
           syncInstance(grabbed);
-          // Still bash neighbors while dragging
           atmosphereForce(x, y, prevPointerWX, prevPointerWY);
           return;
         }
@@ -666,9 +721,25 @@ export default function GravityBackground() {
 
       const onPointerUp = (e: PointerEvent) => {
         if (grabPointerId !== e.pointerId) return;
+        try {
+          mount.releasePointerCapture(e.pointerId);
+        } catch {
+          /* ignore */
+        }
+
+        // Tap (no drag) on bubble → boom / destroy
+        if (grabbed && pressBubble === grabbed && !didDrag) {
+          boom(grabbed);
+          grabbed = null;
+          pressBubble = null;
+          grabPointerId = null;
+          setCursor(CURSOR_IDLE);
+          return;
+        }
+
         if (grabbed) {
           const speed = Math.hypot(throwVx, throwVy);
-          const max = 0.1;
+          const max = 0.08;
           if (speed > max) {
             const s = max / speed;
             throwVx *= s;
@@ -679,12 +750,8 @@ export default function GravityBackground() {
           if (Math.abs(grabbed.vy) < 0.003) grabbed.vy += 0.004;
           grabbed = null;
         }
+        pressBubble = null;
         grabPointerId = null;
-        try {
-          mount.releasePointerCapture(e.pointerId);
-        } catch {
-          /* ignore */
-        }
         const { x, y } = clientToWorld(e.clientX, e.clientY);
         setCursor(hitTest(x, y) ? CURSOR_GUN : CURSOR_IDLE);
       };
@@ -746,9 +813,17 @@ export default function GravityBackground() {
           }
 
           if (b.bursting) {
-            b.scale *= 1.05;
+            b.scale *= 1.06;
+            b.fade *= 0.82;
+            if (b.icon) {
+              b.icon.traverse((obj) => {
+                if (obj instanceof THREE.Mesh) {
+                  (obj.material as THREE.MeshBasicMaterial).opacity *= 0.78;
+                }
+              });
+            }
             syncInstance(b, true);
-            if (b.scale > 1.7) removeBubble(i);
+            if (b.fade < 0.05 || b.scale > 1.9) removeBubble(i);
             continue;
           }
 
