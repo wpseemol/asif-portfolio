@@ -237,8 +237,8 @@ export default function GravityBackground() {
       const bubbles: Bubble[] = [];
       const droplets: Droplet[] = [];
       const iconTextures: THREE.Texture[] = [];
-      const gravity = prefersReduced ? 0 : 0.00022;
-      const damping = 0.978;
+      const gravity = prefersReduced ? 0 : 0.00085;
+      const damping = 0.991;
 
       let grabbed: Bubble | null = null;
       let grabPointerId: number | null = null;
@@ -536,6 +536,46 @@ export default function GravityBackground() {
         return best;
       };
 
+      /**
+       * Natural soft force around the cursor — gentle water-like drift.
+       * Strong enough to feel, soft enough not to chaotic-bash.
+       */
+      const atmosphereForce = (
+        x: number,
+        y: number,
+        px: number,
+        py: number,
+      ) => {
+        const moveX = x - px;
+        const moveY = y - py;
+        const move = Math.hypot(moveX, moveY);
+        if (move < 0.0004) return;
+
+        const dirX = moveX / move;
+        const dirY = moveY / move;
+        const swipe = Math.min(move * 4.5, 0.028);
+
+        for (const b of bubbles) {
+          if (b.bursting || grabbed === b) continue;
+          const dx = b.x - x;
+          const dy = b.y - y;
+          const dist = Math.hypot(dx, dy) || 0.0001;
+          const reach = b.radius * 2.6 + 0.12;
+          if (dist >= reach) continue;
+
+          const t = 1 - dist / reach;
+          const soft = t * t;
+
+          // Drift with the pointer (viscous water)
+          b.vx += dirX * soft * swipe;
+          b.vy += dirY * soft * swipe * 0.85;
+
+          // Light cushion away from the tip
+          b.vx += (dx / dist) * soft * 0.0022;
+          b.vy += (dy / dist) * soft * 0.0022;
+        }
+      };
+
       const spawnBurstAt = (wx: number, wy: number) => {
         const n =
           CLICK_SPAWN_MIN +
@@ -680,8 +720,11 @@ export default function GravityBackground() {
           lastPy = y;
           lastPt = now;
           syncInstance(grabbed);
+          atmosphereForce(x, y, prevPointerWX, prevPointerWY);
           return;
         }
+
+        atmosphereForce(x, y, prevPointerWX, prevPointerWY);
 
         const hit = hitTest(x, y);
         if (hit !== hoverBubble) {
@@ -796,38 +839,34 @@ export default function GravityBackground() {
             continue;
           }
 
+          // Always pull toward the floor
           b.vy -= gravity;
           b.vx *= damping;
           b.vy *= damping;
-          // Kill micro jitter so settled foam stays still
-          if (Math.abs(b.vx) < 0.00035) b.vx = 0;
-          if (Math.abs(b.vy) < 0.00035) b.vy = 0;
           b.x += b.vx;
           b.y += b.vy;
 
           const r = b.radius * b.scale;
+          const onFloor = b.y - r <= bounds.bottom + 0.001;
 
-          if (b.y - r < bounds.bottom) {
+          if (onFloor) {
             b.y = bounds.bottom + r;
             b.vy *= -b.bounce;
-            if (Math.abs(b.vy) < 0.0018) b.vy = 0;
-            b.vx *= 0.85;
-            if (Math.abs(b.vx) < 0.0005) b.vx = 0;
-          }
-          if (b.y + r > bounds.top) {
+            // Rest on floor — stop tiny bounce / slide
+            if (Math.abs(b.vy) < 0.0025) b.vy = 0;
+            b.vx *= 0.88;
+            if (Math.abs(b.vx) < 0.0006) b.vx = 0;
+          } else if (b.y + r > bounds.top) {
             b.y = bounds.top - r;
-            b.vy *= -b.bounce;
-            if (Math.abs(b.vy) < 0.0018) b.vy = 0;
+            b.vy = -Math.abs(b.vy) * b.bounce;
           }
           if (b.x - r < bounds.left) {
             b.x = bounds.left + r;
-            b.vx *= -b.bounce;
-            if (Math.abs(b.vx) < 0.0015) b.vx = 0;
+            b.vx = Math.abs(b.vx) * b.bounce;
           }
           if (b.x + r > bounds.right) {
             b.x = bounds.right - r;
-            b.vx *= -b.bounce;
-            if (Math.abs(b.vx) < 0.0015) b.vx = 0;
+            b.vx = -Math.abs(b.vx) * b.bounce;
           }
 
           b.scale = 1;
