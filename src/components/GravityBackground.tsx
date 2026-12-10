@@ -674,6 +674,102 @@ export default function GravityBackground() {
         return best;
       };
 
+      const updateCursorForPointer = (clientX: number, clientY: number) => {
+        const { x, y } = clientToWorld(clientX, clientY);
+        if (inGunZone(clientY) || hitTest(x, y)) setCursor(CURSOR_GUN);
+        else setCursor(CURSOR_IDLE);
+      };
+
+      const disposeBullet = (bullet: Bullet) => {
+        scene.remove(bullet.group);
+        bullet.core.geometry.dispose();
+        (bullet.core.material as THREE.Material).dispose();
+        bullet.trail.geometry.dispose();
+        (bullet.trail.material as THREE.Material).dispose();
+      };
+
+      /** Visible bullet that flies down/aim and can pierce multiple bubbles */
+      const fireBullet = (x: number, y: number) => {
+        if (prefersReduced) return;
+        const now = performance.now();
+        if (now - lastShotAt < SHOT_COOLDOWN_MS) return;
+        lastShotAt = now;
+
+        while (bullets.length >= MAX_BULLETS) {
+          const old = bullets.shift();
+          if (old) disposeBullet(old);
+        }
+
+        // Aim mostly downward into the bubble field; nudge with recent pointer drag
+        const aimX = THREE.MathUtils.clamp(
+          (pointerWX - prevPointerWX) * 18,
+          -0.035,
+          0.035,
+        );
+        const speed = 0.055;
+        const vx = aimX;
+        const vy = -Math.sqrt(Math.max(0.0001, speed * speed - vx * vx));
+
+        const group = new THREE.Group();
+        const core = new THREE.Mesh(
+          new THREE.CircleGeometry(1, 12),
+          new THREE.MeshBasicMaterial({
+            color: 0xffe082,
+            transparent: true,
+            opacity: 1,
+            depthWrite: false,
+          }),
+        );
+        core.scale.set(0.012, 0.028, 1);
+
+        const trail = new THREE.Mesh(
+          new THREE.PlaneGeometry(1, 1),
+          new THREE.MeshBasicMaterial({
+            color: 0xfff3bf,
+            transparent: true,
+            opacity: 0.55,
+            depthWrite: false,
+          }),
+        );
+        trail.scale.set(0.01, 0.07, 1);
+        trail.position.y = 0.04;
+
+        const glow = new THREE.Mesh(
+          new THREE.CircleGeometry(1, 16),
+          new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.7,
+            depthWrite: false,
+          }),
+        );
+        glow.scale.set(0.02, 0.02, 1);
+        glow.position.z = 0.01;
+
+        group.add(trail);
+        group.add(core);
+        group.add(glow);
+        group.position.set(x, y, 0.35);
+        group.rotation.z = Math.atan2(vx, -vy);
+        scene.add(group);
+
+        bullets.push({
+          group,
+          core,
+          trail,
+          x,
+          y,
+          vx,
+          vy,
+          life: 1,
+          hitRadius: 0.035,
+        });
+
+        // Tiny muzzle flash so the shot reads clearly
+        spawnBlastRing(x, y, 0.04);
+        for (let i = 0; i < 3; i++) spawnDroplet(x, y, "spark");
+      };
+
       /**
        * Natural soft force around the cursor — gentle water-like drift.
        * Strong enough to feel, soft enough not to chaotic-bash.
@@ -792,6 +888,17 @@ export default function GravityBackground() {
         pressY = y;
         const hit = hitTest(x, y);
         const now = performance.now();
+        const gunMode = inGunZone(e.clientY);
+
+        // Top 20% of view = gun mode: click fires a piercing bullet
+        if (gunMode) {
+          setCursor(CURSOR_GUN);
+          fireBullet(x, y);
+          lastTapBubble = null;
+          pressBubble = null;
+          e.preventDefault();
+          return;
+        }
 
         if (hit) {
           setCursor(CURSOR_GUN);
@@ -801,7 +908,7 @@ export default function GravityBackground() {
             lastTapBubble = null;
             lastTapAt = 0;
             pressBubble = null;
-            setCursor(CURSOR_IDLE);
+            updateCursorForPointer(e.clientX, e.clientY);
             e.preventDefault();
             return;
           }
@@ -863,16 +970,15 @@ export default function GravityBackground() {
         }
 
         atmosphereForce(x, y, prevPointerWX, prevPointerWY);
-
-        const hit = hitTest(x, y);
-        if (hit !== hoverBubble) {
-          hoverBubble = hit;
-          setCursor(hit ? CURSOR_GUN : CURSOR_IDLE);
-        }
+        hoverBubble = hitTest(x, y);
+        updateCursorForPointer(e.clientX, e.clientY);
       };
 
       const onPointerUp = (e: PointerEvent) => {
-        if (grabPointerId !== e.pointerId) return;
+        if (grabPointerId !== e.pointerId) {
+          updateCursorForPointer(e.clientX, e.clientY);
+          return;
+        }
         try {
           mount.releasePointerCapture(e.pointerId);
         } catch {
@@ -897,8 +1003,7 @@ export default function GravityBackground() {
         }
         pressBubble = null;
         grabPointerId = null;
-        const { x, y } = clientToWorld(e.clientX, e.clientY);
-        setCursor(hitTest(x, y) ? CURSOR_GUN : CURSOR_IDLE);
+        updateCursorForPointer(e.clientX, e.clientY);
       };
 
       mount.addEventListener("pointerdown", onPointerDown);
@@ -956,6 +1061,37 @@ export default function GravityBackground() {
               fromTop: true,
               nx: 0.08 + Math.random() * 0.84,
             });
+          }
+        }
+
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const bullet = bullets[i];
+          bullet.x += bullet.vx;
+          bullet.y += bullet.vy;
+          bullet.life -= 0.012;
+          bullet.group.position.set(bullet.x, bullet.y, 0.35);
+          bullet.group.rotation.z = Math.atan2(bullet.vx, -bullet.vy);
+
+          const trailMat = bullet.trail.material as THREE.MeshBasicMaterial;
+          trailMat.opacity = Math.max(0.15, bullet.life * 0.6);
+
+          // Pierce: destroy every bubble the bullet passes through
+          for (const b of bubbles) {
+            if (b.bursting) continue;
+            const hitR = b.radius * b.scale + bullet.hitRadius;
+            if (Math.hypot(b.x - bullet.x, b.y - bullet.y) <= hitR) {
+              boom(b);
+            }
+          }
+
+          const out =
+            bullet.y < bounds.bottom - 0.1 ||
+            bullet.x < bounds.left - 0.1 ||
+            bullet.x > bounds.right + 0.1 ||
+            bullet.life <= 0;
+          if (out) {
+            disposeBullet(bullet);
+            bullets.splice(i, 1);
           }
         }
 
@@ -1138,6 +1274,7 @@ export default function GravityBackground() {
           ring.mesh.geometry.dispose();
           (ring.mesh.material as THREE.Material).dispose();
         }
+        for (const bullet of bullets) disposeBullet(bullet);
         for (const tex of iconTextures) tex.dispose();
         glassTex.dispose();
         fillGeo.dispose();
