@@ -35,6 +35,18 @@ type BlastRing = {
   growth: number;
 };
 
+type Bullet = {
+  group: THREE.Group;
+  core: THREE.Mesh;
+  trail: THREE.Mesh;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  hitRadius: number;
+};
+
 const ICON_SRCS = [
   "/icons/photoshop.png",
   "/icons/illustrator.png",
@@ -73,6 +85,10 @@ const LIFE_MIN_MS = 12000;
 const LIFE_MAX_MS = 28000;
 /** Minimum gap between auto-pops so they don't chain every frame */
 const AUTO_BOOM_COOLDOWN_MS = 1100;
+/** Top fraction of the hero view = gun / shoot zone */
+const GUN_ZONE_RATIO = 0.2;
+const SHOT_COOLDOWN_MS = 160;
+const MAX_BULLETS = 8;
 
 function randomLifetimeMs() {
   return LIFE_MIN_MS + Math.random() * (LIFE_MAX_MS - LIFE_MIN_MS);
@@ -262,6 +278,7 @@ export default function GravityBackground() {
       const bubbles: Bubble[] = [];
       const droplets: Droplet[] = [];
       const blastRings: BlastRing[] = [];
+      const bullets: Bullet[] = [];
       const iconTextures: THREE.Texture[] = [];
       const gravity = prefersReduced ? 0 : 0.00085;
       const damping = 0.991;
@@ -276,6 +293,7 @@ export default function GravityBackground() {
       let hoverBubble: Bubble | null = null;
       let frame = 0;
       let lastAutoBoomAt = 0;
+      let lastShotAt = 0;
       let iconCount = 0;
       // Random target in 20–150; re-rolls over time so it isn't always the same
       let populationTarget = prefersReduced
@@ -298,6 +316,12 @@ export default function GravityBackground() {
 
       const setCursor = (c: string) => {
         mount.style.cursor = c;
+      };
+
+      const inGunZone = (clientY: number) => {
+        const rect = mount.getBoundingClientRect();
+        const ny = (clientY - rect.top) / Math.max(1, rect.height);
+        return ny <= GUN_ZONE_RATIO;
       };
 
       const resize = () => {
