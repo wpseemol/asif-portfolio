@@ -72,7 +72,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     "Hover canvas · Space+drag moves image · Fit keeps center",
   );
   const [bgRemoved, setBgRemoved] = useState(false);
-  const [tool, setTool] = useState("crop");
+  const [tool, setTool] = useState("move");
 
   useEffect(() => {
     zoomRef.current = zoom;
@@ -152,7 +152,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
     canvas.height = h;
     paintBase(ctx, w, h);
 
-    if (crop && !cropped) {
+    // Crop overlay only while Crop tool is active (not Move / Hand / etc.)
+    if (crop && !cropped && tool === "crop") {
       ctx.save();
       ctx.fillStyle = "rgba(0, 16, 32, 0.58)";
       ctx.fillRect(0, 0, w, h);
@@ -176,7 +177,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
         ctx.fillRect(hx - handle / 2, hy - handle / 2, handle, handle);
       }
     }
-  }, [crop, cropped, paintBase, getFitScale]);
+  }, [crop, cropped, paintBase, getFitScale, tool]);
 
   useEffect(() => {
     draw();
