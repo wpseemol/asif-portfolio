@@ -96,12 +96,13 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const docSeqRef = useRef(1);
   const drawRef = useRef<() => void>(() => {});
   const dragRef = useRef<{
-    mode: "move" | "draw" | "pan" | "text" | null;
+    mode: "move" | "draw" | "pan" | "text" | "paint" | null;
     startX: number;
     startY: number;
     origin: CropRect;
     panOrigin: { x: number; y: number };
     textOrigin?: { x: number; y: number };
+    lastPaint?: { x: number; y: number };
   }>({
     mode: null,
     startX: 0,
@@ -111,6 +112,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
   });
   const textInputRef = useRef<HTMLTextAreaElement>(null);
   const textLayerRef = useRef<TextLayer>(DEFAULT_TEXT);
+  /** Freehand strokes drawn on top of the photo (natural image size) */
+  const paintLayerRef = useRef<HTMLCanvasElement | null>(null);
+  const brushSizeRef = useRef(18);
+  const brushOpacityRef = useRef(80);
+  const brushColorRef = useRef("#31a8ff");
+  const toolRef = useRef("move");
 
   const [hasImage, setHasImage] = useState(false);
   const [paletteId, setPaletteId] = useState("cinematic");
@@ -133,6 +140,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const [brushColor, setBrushColor] = useState("#31a8ff");
   const [sampleColor, setSampleColor] = useState("#31a8ff");
   const [cropRatio, setCropRatio] = useState(0.72);
+  /** True after paint / bake so undo storage embeds pixels, not only stock id */
+  const [rasterDirty, setRasterDirty] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const historyRef = useRef<PsSnap[]>([]);
@@ -164,13 +173,52 @@ export default function PhotoshopDemo({ switcher }: Props) {
   useEffect(() => {
     textLayerRef.current = textLayer;
   }, [textLayer]);
+  useEffect(() => {
+    brushSizeRef.current = brushSize;
+  }, [brushSize]);
+  useEffect(() => {
+    brushOpacityRef.current = brushOpacity;
+  }, [brushOpacity]);
+  useEffect(() => {
+    brushColorRef.current = brushColor;
+  }, [brushColor]);
+  useEffect(() => {
+    toolRef.current = tool;
+  }, [tool]);
+
+  const resetPaintLayer = useCallback((img?: HTMLImageElement | null) => {
+    const source = img ?? sourceRef.current;
+    if (!source) {
+      paintLayerRef.current = null;
+      return;
+    }
+    const layer = document.createElement("canvas");
+    layer.width = source.naturalWidth;
+    layer.height = source.naturalHeight;
+    paintLayerRef.current = layer;
+  }, []);
+
+  const ensurePaintLayer = useCallback(() => {
+    const img = sourceRef.current;
+    if (!img) return null;
+    const existing = paintLayerRef.current;
+    if (
+      existing &&
+      existing.width === img.naturalWidth &&
+      existing.height === img.naturalHeight
+    ) {
+      return existing;
+    }
+    resetPaintLayer(img);
+    return paintLayerRef.current;
+  }, [resetPaintLayer]);
 
   const captureSnap = useCallback((): PsSnap | null => {
     const img = sourceRef.current;
     if (!img) return null;
     // Prefer stock id for storage; only embed data URL after real edits
     let imageDataUrl = "";
-    const needsEmbed = bgRemoved || cropped || !activeStock;
+    const needsEmbed = bgRemoved || cropped || rasterDirty || !activeStock;
     if (needsEmbed) {
       const canvas = document.createElement("canvas");
       const maxSide = 1280;
@@ -213,6 +261,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     crop,
     cropped,
     paletteId,
+    rasterDirty,
     tool,
   ]);
 
@@ -263,6 +312,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       );
       fitScaleRef.current = fit;
       setFitScale(fit);
+      resetPaintLayer(img);
       // paintBase/palette catch up after state commits
       requestAnimationFrame(() => drawRef.current());
     };
@@ -316,7 +366,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       return;
     }
     onFail?.();
-  }, []);
+  }, [resetPaintLayer]);
 
   const undoEdit = useCallback(() => {
     const past = historyRef.current;
@@ -533,6 +583,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
     canvas.height = h;
     paintBase(ctx, w, h);
 
+    // Freehand paint / eraser strokes sit on top of the photo
+    const paintLayer = paintLayerRef.current;
+    if (paintLayer && paintLayer.width > 0) {
+      ctx.drawImage(paintLayer, 0, 0, w, h);
+    }
+
     const editingOnImage = tool === "type" && textLayer.active;
     // Live type uses floating input on the image — skip canvas fill to avoid double text
     paintTextLayer(ctx, textLayer, {
@@ -550,6 +606,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
       ctx.rect(crop.x, crop.y, crop.w, crop.h);
       ctx.clip();
       paintBase(ctx, w, h);
+      if (paintLayer && paintLayer.width > 0) {
+        ctx.drawImage(paintLayer, 0, 0, w, h);
+      }
       paintTextLayer(ctx, textLayer, { skipFill: false, box: false });
       ctx.restore();
       ctx.strokeStyle = "#31a8ff";
@@ -579,6 +638,109 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const requestDraw = useCallback(() => {
     requestAnimationFrame(() => drawRef.current());
   }, []);
+
+  const bakePaintLayer = useCallback(
+    (onDone?: () => void) => {
+      const img = sourceRef.current;
+      const paint = paintLayerRef.current;
+      if (!img || !paint) {
+        onDone?.();
+        return;
+      }
+      const pctx = paint.getContext("2d");
+      if (!pctx) {
+        onDone?.();
+        return;
+      }
+      try {
+        const full = pctx.getImageData(0, 0, paint.width, paint.height).data;
+        let any = false;
+        for (let i = 3; i < full.length; i += 24) {
+          if (full[i] > 0) {
+            any = true;
+            break;
+          }
+        }
+        if (!any) {
+          onDone?.();
+          return;
+        }
+      } catch {
+        // continue
+      }
+      const out = document.createElement("canvas");
+      out.width = img.naturalWidth;
+      out.height = img.naturalHeight;
+      const octx = out.getContext("2d");
+      if (!octx) {
+        onDone?.();
+        return;
+      }
+      octx.drawImage(img, 0, 0);
+      octx.drawImage(paint, 0, 0);
+      const next = new Image();
+      next.onload = () => {
+        sourceRef.current = next;
+        resetPaintLayer(next);
+        setHasImage(true);
+        setCropped(false);
+        setRasterDirty(true);
+        requestDraw();
+        onDone?.();
+      };
+      next.onerror = () => onDone?.();
+      next.src = out.toDataURL("image/png");
+    },
+    [requestDraw, resetPaintLayer],
+  );
+
+  /** Stroke on paint layer (natural image space) from display canvas coords */
+  const strokePaint = useCallback(
+    (displayX: number, displayY: number, from?: { x: number; y: number }) => {
+      const canvas = canvasRef.current;
+      const img = sourceRef.current;
+      const paint = ensurePaintLayer();
+      if (!canvas || !img || !paint) return;
+      const ctx = paint.getContext("2d");
+      if (!ctx) return;
+      const sx = img.naturalWidth / canvas.width;
+      const sy = img.naturalHeight / canvas.height;
+      const x = displayX * sx;
+      const y = displayY * sy;
+      const radius =
+        Math.max(1, (brushSizeRef.current / 2) * Math.max(sx, sy)) /
+        Math.max(0.001, zoomRef.current);
+      const erasing = toolRef.current === "eraser";
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = radius * 2;
+      if (erasing) {
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.strokeStyle = "rgba(0,0,0,1)";
+        ctx.fillStyle = "rgba(0,0,0,1)";
+      } else {
+        ctx.globalCompositeOperation = "source-over";
+        const alpha = Math.max(0.05, brushOpacityRef.current / 100);
+        ctx.strokeStyle = brushColorRef.current;
+        ctx.fillStyle = brushColorRef.current;
+        ctx.globalAlpha = alpha;
+      }
+      if (from) {
+        ctx.beginPath();
+        ctx.moveTo(from.x * sx, from.y * sy);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      requestDraw();
+    },
+    [ensurePaintLayer, requestDraw],
+  );
 
   const centerView = useCallback(() => {
     setPan({ x: 0, y: 0 });
@@ -661,8 +823,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setCrop(null);
       setZoom(1);
       setPan({ x: 0, y: 0 });
+      resetPaintLayer(img);
     },
-    [getFitScale],
+    [getFitScale, resetPaintLayer],
   );
 
   const loadFromSrc = useCallback(
@@ -677,6 +840,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
         setHasImage(true);
         setCropped(false);
         setBgRemoved(false);
+        setRasterDirty(false);
         setCrop(null);
         if (stockId) setActiveStock(stockId);
         setDocs((prev) =>
@@ -975,10 +1139,24 @@ export default function PhotoshopDemo({ switcher }: Props) {
       return;
     }
 
-    // Brush / eraser — settings live in the right panel (demo strokes)
+    // Brush / eraser — draw freely on top of the photo
     if (tool === "brush" || tool === "eraser") {
+      pushHistory();
+      const { x, y } = pointerPos(e);
+      strokePaint(x, y);
+      dragRef.current = {
+        mode: "paint",
+        startX: x,
+        startY: y,
+        origin: crop ?? { x: 0, y: 0, w: 0, h: 0 },
+        panOrigin: { ...panRef.current },
+        lastPaint: { x, y },
+      };
+      viewport.setPointerCapture(e.pointerId);
       setHint(
-        `${tool} · size ${brushSize} · adjust settings on the right panel`,
+        tool === "brush"
+          ? `Brush · draw on image · size ${brushSize}`
+          : `Eraser · erase paint on top · size ${brushSize}`,
       );
       return;
     }
@@ -1049,6 +1227,13 @@ export default function PhotoshopDemo({ switcher }: Props) {
       return;
     }
 
+    if (drag.mode === "paint") {
+      const last = drag.lastPaint ?? { x: drag.startX, y: drag.startY };
+      strokePaint(x, y, last);
+      drag.lastPaint = { x, y };
+      return;
+    }
+
     if (drag.mode === "move") {
       const dx = x - drag.startX;
       const dy = y - drag.startY;
@@ -1082,6 +1267,14 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const onPointerUp = () => {
     const mode = dragRef.current.mode;
     dragRef.current.mode = null;
+    dragRef.current.lastPaint = undefined;
+    if (mode === "paint") {
+      bakePaintLayer(() => {
+        const snap = captureSnap();
+        if (snap) persistHistory(snap, historyRef.current, futureRef.current);
+      });
+      return;
+    }
     // Commit crop / move into undo + storage when gesture ends
     if (mode === "draw" || mode === "move" || mode === "pan") {
       const snap = captureSnap();
@@ -1215,6 +1408,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setHasImage(true);
       setCropped(false);
       setBgRemoved(false);
+      setRasterDirty(true);
       setPaletteId("original");
       setBrightness(0);
       setContrast(0);
@@ -1262,8 +1456,10 @@ export default function PhotoshopDemo({ switcher }: Props) {
       }
       setHint("Type ✓ · float box on image · Character + Image edit on right");
       queueMicrotask(() => textInputRef.current?.focus());
-    } else if (id === "brush" || id === "eraser") {
-      setHint(`${id} ✓ · size & opacity on the right panel`);
+    } else if (id === "brush") {
+      setHint("Brush ✓ · drag on the photo to paint · settings on the right");
+    } else if (id === "eraser") {
+      setHint("Eraser ✓ · drag to erase paint on top of the image");
     } else if (id === "eyedropper") {
       setHint("Eyedropper ✓ · click image to sample color");
     } else {
@@ -1367,6 +1563,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setTool("move");
+    setRasterDirty(false);
+    paintLayerRef.current = null;
     const canvas = canvasRef.current;
     if (canvas) {
       const w = 640;
@@ -2069,8 +2267,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
                         </label>
                       ) : null}
                       <p className="text-[10px] text-white/45">
-                        Demo brush settings — use Type / Crop / Adjust for real
-                        edits
+                        Drag on the photo to paint on top · Ctrl+Z undoes a
+                        stroke
                       </p>
                     </div>
                   ) : null}
