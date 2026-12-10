@@ -618,7 +618,7 @@ export default function PhotoshopDemo() {
           <div className="relative bg-[#001018] p-3 md:p-4">
             <div
               ref={viewportRef}
-              className={`demo-viewport relative h-[360px] overflow-hidden border border-white/10 bg-[#00080e] md:h-[480px] ${cursorClass} ${spaceHeld ? "cursor-grab active:cursor-grabbing" : ""}`}
+              className={`demo-viewport relative h-[360px] overflow-hidden border border-white/10 bg-[#00080e] ${cursorClass} ${spaceHeld ? "cursor-grab active:cursor-grabbing" : ""}`}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}

@@ -251,13 +251,12 @@ a {
   border-color: color-mix(in oklab, #9999ff 45%, transparent);
 }
 
-/* Full-VW studio focus when scrolled to center */
-.studio-focus-active .demo-viewport {
-  height: min(70vh, 640px);
+/* Studio scroll-focus (height driven by GSAP; these are fallbacks) */
+.studio-frame {
+  width: min(72rem, calc(100vw - 3rem));
+  max-width: min(72rem, calc(100vw - 3rem));
 }
 
-@media (max-width: 768px) {
-  .studio-focus-active .demo-viewport {
-    height: min(55vh, 420px);
-  }
+.demo-viewport {
+  transition: none;
 }
