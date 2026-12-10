@@ -118,7 +118,7 @@ export default function Hero() {
             data-hero-hint
             className="mt-10 text-xs uppercase tracking-[0.22em] text-(--fg-muted)"
           >
-            Click bubble to burst · drag to throw · click empty to spawn · scroll for demos
+            Hover gun · double-click to burst · drag to throw · click empty to spawn
           </p>
         </div>
       </div>

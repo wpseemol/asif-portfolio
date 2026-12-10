@@ -237,8 +237,8 @@ export default function GravityBackground() {
       const bubbles: Bubble[] = [];
       const droplets: Droplet[] = [];
       const iconTextures: THREE.Texture[] = [];
-      const gravity = prefersReduced ? 0 : 0.00028;
-      const damping = 0.994;
+      const gravity = prefersReduced ? 0 : 0.00022;
+      const damping = 0.978;
 
       let grabbed: Bubble | null = null;
       let grabPointerId: number | null = null;
@@ -259,6 +259,8 @@ export default function GravityBackground() {
       let pressX = 0;
       let pressY = 0;
       let didDrag = false;
+      let lastTapAt = 0;
+      let lastTapBubble: Bubble | null = null;
 
       const CURSOR_GUN = "url(/cursors/gun-32.png?v=black) 1 14, pointer";
       const CURSOR_IDLE = "crosshair";
@@ -438,13 +440,13 @@ export default function GravityBackground() {
           x,
           y,
           vx: impulse
-            ? (Math.random() - 0.5) * 0.018
-            : (Math.random() - 0.5) * 0.004,
+            ? (Math.random() - 0.5) * 0.01
+            : (Math.random() - 0.5) * 0.0015,
           vy: impulse
-            ? 0.004 + Math.random() * 0.012
-            : (Math.random() - 0.5) * 0.003,
+            ? 0.002 + Math.random() * 0.006
+            : (Math.random() - 0.5) * 0.001,
           radius,
-          bounce: 0.22 + Math.random() * 0.12,
+          bounce: 0.08 + Math.random() * 0.06,
           color: pickColor(),
           bursting: false,
           born: performance.now(),
@@ -478,6 +480,7 @@ export default function GravityBackground() {
         const b = bubbles[index];
         if (grabbed === b) grabbed = null;
         if (pressBubble === b) pressBubble = null;
+        if (lastTapBubble === b) lastTapBubble = null;
         if (hoverBubble === b) hoverBubble = null;
         disposeIcon(b);
         if (b.slot >= 0) {
@@ -531,51 +534,6 @@ export default function GravityBackground() {
           }
         }
         return best;
-      };
-
-      /**
-       * Soft atmospheric force field around the cursor —
-       * gentle drift / viscous follow, not hard bash.
-       */
-      const atmosphereForce = (
-        x: number,
-        y: number,
-        px: number,
-        py: number,
-      ) => {
-        const moveX = x - px;
-        const moveY = y - py;
-        const move = Math.hypot(moveX, moveY);
-        const dirX = move > 0.0001 ? moveX / move : 0;
-        const dirY = move > 0.0001 ? moveY / move : 0;
-
-        for (const b of bubbles) {
-          if (b.bursting || grabbed === b) continue;
-          const dx = b.x - x;
-          const dy = b.y - y;
-          const dist = Math.hypot(dx, dy) || 0.0001;
-          const reach = b.radius * 3.4 + 0.16;
-          if (dist >= reach) continue;
-
-          const t = 1 - dist / reach;
-          const soft = t * t; // ease-out falloff
-
-          // Soft radial push away (air cushion)
-          const push = soft * 0.0045;
-          b.vx += (dx / dist) * push;
-          b.vy += (dy / dist) * push;
-
-          // Viscous follow — bubbles drift with cursor motion
-          if (move > 0.0008) {
-            const drag = soft * 0.012;
-            b.vx += dirX * drag * Math.min(move * 6, 0.035);
-            b.vy += dirY * drag * Math.min(move * 6, 0.035);
-          }
-
-          // Dampen jitter inside the field so it feels floaty
-          b.vx *= 1 - soft * 0.04;
-          b.vy *= 1 - soft * 0.04;
-        }
       };
 
       const spawnBurstAt = (wx: number, wy: number) => {
@@ -655,8 +613,24 @@ export default function GravityBackground() {
         pressX = x;
         pressY = y;
         const hit = hitTest(x, y);
+        const now = performance.now();
 
         if (hit) {
+          setCursor(CURSOR_GUN);
+          // Double-click on bubble → destroy
+          if (lastTapBubble === hit && now - lastTapAt < 400) {
+            boom(hit);
+            lastTapBubble = null;
+            lastTapAt = 0;
+            pressBubble = null;
+            setCursor(CURSOR_IDLE);
+            e.preventDefault();
+            return;
+          }
+          lastTapBubble = hit;
+          lastTapAt = now;
+
+          // Single click / drag → grab & throw
           pressBubble = hit;
           grabbed = hit;
           grabPointerId = e.pointerId;
@@ -664,7 +638,7 @@ export default function GravityBackground() {
           hit.vy = 0;
           lastPx = x;
           lastPy = y;
-          lastPt = performance.now();
+          lastPt = now;
           throwVx = 0;
           throwVy = 0;
           try {
@@ -672,12 +646,12 @@ export default function GravityBackground() {
           } catch {
             /* ignore */
           }
-          setCursor(CURSOR_GUN);
           e.preventDefault();
           return;
         }
 
         // Empty background → create bubbles
+        lastTapBubble = null;
         pressBubble = null;
         if (!prefersReduced) spawnBurstAt(x, y);
       };
@@ -706,11 +680,8 @@ export default function GravityBackground() {
           lastPy = y;
           lastPt = now;
           syncInstance(grabbed);
-          atmosphereForce(x, y, prevPointerWX, prevPointerWY);
           return;
         }
-
-        atmosphereForce(x, y, prevPointerWX, prevPointerWY);
 
         const hit = hitTest(x, y);
         if (hit !== hoverBubble) {
@@ -727,27 +698,20 @@ export default function GravityBackground() {
           /* ignore */
         }
 
-        // Tap (no drag) on bubble → boom / destroy
-        if (grabbed && pressBubble === grabbed && !didDrag) {
-          boom(grabbed);
-          grabbed = null;
-          pressBubble = null;
-          grabPointerId = null;
-          setCursor(CURSOR_IDLE);
-          return;
-        }
-
         if (grabbed) {
-          const speed = Math.hypot(throwVx, throwVy);
-          const max = 0.08;
-          if (speed > max) {
-            const s = max / speed;
-            throwVx *= s;
-            throwVy *= s;
+          // Only throw if user actually dragged; plain single click just releases
+          if (didDrag) {
+            const speed = Math.hypot(throwVx, throwVy);
+            const max = 0.08;
+            if (speed > max) {
+              const s = max / speed;
+              throwVx *= s;
+              throwVy *= s;
+            }
+            grabbed.vx = throwVx;
+            grabbed.vy = throwVy;
+            if (Math.abs(grabbed.vy) < 0.003) grabbed.vy += 0.004;
           }
-          grabbed.vx = throwVx;
-          grabbed.vy = throwVy;
-          if (Math.abs(grabbed.vy) < 0.003) grabbed.vy += 0.004;
           grabbed = null;
         }
         pressBubble = null;
@@ -835,6 +799,9 @@ export default function GravityBackground() {
           b.vy -= gravity;
           b.vx *= damping;
           b.vy *= damping;
+          // Kill micro jitter so settled foam stays still
+          if (Math.abs(b.vx) < 0.00035) b.vx = 0;
+          if (Math.abs(b.vy) < 0.00035) b.vy = 0;
           b.x += b.vx;
           b.y += b.vy;
 
@@ -842,32 +809,28 @@ export default function GravityBackground() {
 
           if (b.y - r < bounds.bottom) {
             b.y = bounds.bottom + r;
-            b.vy = Math.abs(b.vy) * b.bounce;
-            // Settle — no auto re-bounce kick
-            if (Math.abs(b.vy) < 0.0025) b.vy = 0;
-            b.vx *= 0.92;
+            b.vy *= -b.bounce;
+            if (Math.abs(b.vy) < 0.0018) b.vy = 0;
+            b.vx *= 0.85;
+            if (Math.abs(b.vx) < 0.0005) b.vx = 0;
           }
           if (b.y + r > bounds.top) {
             b.y = bounds.top - r;
-            b.vy = -Math.abs(b.vy) * b.bounce;
-            if (Math.abs(b.vy) < 0.0025) b.vy = 0;
+            b.vy *= -b.bounce;
+            if (Math.abs(b.vy) < 0.0018) b.vy = 0;
           }
           if (b.x - r < bounds.left) {
             b.x = bounds.left + r;
-            b.vx = Math.abs(b.vx) * b.bounce;
-            if (Math.abs(b.vx) < 0.002) b.vx = 0;
+            b.vx *= -b.bounce;
+            if (Math.abs(b.vx) < 0.0015) b.vx = 0;
           }
           if (b.x + r > bounds.right) {
             b.x = bounds.right - r;
-            b.vx = -Math.abs(b.vx) * b.bounce;
-            if (Math.abs(b.vx) < 0.002) b.vx = 0;
+            b.vx *= -b.bounce;
+            if (Math.abs(b.vx) < 0.0015) b.vx = 0;
           }
 
-          // Very soft idle breathe
-          b.scale = Math.min(
-            1.03,
-            1 + Math.sin(frame * 0.018 + b.x * 4) * 0.01,
-          );
+          b.scale = 1;
 
           syncInstance(b);
         }
@@ -914,14 +877,14 @@ export default function GravityBackground() {
               if (dist > 0 && dist < minDist) {
                 const nx = dx / dist;
                 const ny = dy / dist;
-                const overlap = (minDist - dist) * 0.28;
+                const overlap = (minDist - dist) * 0.2;
                 A.x -= nx * overlap;
                 A.y -= ny * overlap;
                 B.x += nx * overlap;
                 B.y += ny * overlap;
                 const impact = (B.vx - A.vx) * nx + (B.vy - A.vy) * ny;
                 if (impact < 0) {
-                  const k = 0.35;
+                  const k = 0.18;
                   A.vx += impact * nx * k;
                   A.vy += impact * ny * k;
                   B.vx -= impact * nx * k;
