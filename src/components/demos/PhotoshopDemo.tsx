@@ -71,6 +71,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const fitScaleRef = useRef(1);
   const [fitScale, setFitScale] = useState(1);
   const docSeqRef = useRef(1);
+  const drawRef = useRef<() => void>(() => {});
   const dragRef = useRef<{
     mode: "move" | "draw" | "pan" | null;
     startX: number;
@@ -218,27 +219,17 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setPan(snap.pan ?? { x: 0, y: 0 });
       setTool(snap.tool || "move");
       setHint("Edit restored · image ready");
-      // Force paint on next frame after layout
-      requestAnimationFrame(() => {
-        const canvas = canvasRef.current;
-        if (!canvas || !sourceRef.current) return;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-        const fit = Math.min(
-          Math.max(120, (viewportRef.current?.clientWidth || 640) - 16) /
-            img.naturalWidth,
-          Math.max(160, (viewportRef.current?.clientHeight || 320) - 16) /
-            img.naturalHeight,
-          1,
-        );
-        fitScaleRef.current = fit;
-        setFitScale(fit);
-        const w = Math.max(1, Math.floor(img.naturalWidth * fit));
-        const h = Math.max(1, Math.floor(img.naturalHeight * fit));
-        canvas.width = w;
-        canvas.height = h;
-        ctx.drawImage(img, 0, 0, w, h);
-      });
+      const fit = Math.min(
+        Math.max(120, (viewportRef.current?.clientWidth || 640) - 16) /
+          img.naturalWidth,
+        Math.max(160, (viewportRef.current?.clientHeight || 320) - 16) /
+          img.naturalHeight,
+        1,
+      );
+      fitScaleRef.current = fit;
+      setFitScale(fit);
+      // paintBase/palette catch up after state commits
+      requestAnimationFrame(() => drawRef.current());
     };
 
     const fromStock = () => {
@@ -432,8 +423,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
     if (!ctx) return;
 
     const fit = getFitScale(img);
-    fitScaleRef.current = fit;
-    setFitScale((prev) => (Math.abs(prev - fit) < 0.0001 ? prev : fit));
+    if (Math.abs(fitScaleRef.current - fit) > 0.001) {
+      fitScaleRef.current = fit;
+      queueMicrotask(() => setFitScale(fit));
+    } else {
+      fitScaleRef.current = fit;
+    }
     const w = Math.max(1, Math.floor(img.naturalWidth * fit));
     const h = Math.max(1, Math.floor(img.naturalHeight * fit));
     canvas.width = w;
@@ -468,8 +463,16 @@ export default function PhotoshopDemo({ switcher }: Props) {
   }, [crop, cropped, paintBase, getFitScale, tool]);
 
   useEffect(() => {
+    drawRef.current = draw;
+  }, [draw]);
+
+  useEffect(() => {
     draw();
   }, [draw]);
+
+  const requestDraw = useCallback(() => {
+    requestAnimationFrame(() => drawRef.current());
+  }, []);
 
   const centerView = useCallback(() => {
     setPan({ x: 0, y: 0 });
@@ -556,41 +559,44 @@ export default function PhotoshopDemo({ switcher }: Props) {
     [getFitScale],
   );
 
-  const loadFromSrc = (src: string, stockId?: string, opts?: { skipHistory?: boolean }) => {
-    if (!opts?.skipHistory && (sourceRef.current || hasImage)) pushHistory();
-    const img = new Image();
-    const apply = () => {
-      sourceRef.current = img;
-      setHasImage(true);
-      setCropped(false);
-      setBgRemoved(false);
-      if (stockId) setActiveStock(stockId);
-      // Mark active tab as filled (not blank)
-      setDocs((prev) =>
-        prev.map((d) =>
-          d.id === activeDocId
-            ? {
-                ...d,
-                blank: false,
-                stockId: stockId || d.stockId,
-                title: stockId
-                  ? `${stockPhotos.find((p) => p.id === stockId)?.label ?? "Image"}.jpg`
-                  : d.title,
-              }
-            : d,
-        ),
-      );
-      initImageView(img);
-      setTool("move");
-      setHint(
-        "Fitted & centered · Move / Crop / Pan ready · Ctrl zoom · Alt out",
-      );
-    };
-    img.onload = apply;
-    img.onerror = () => setHint("Could not load image — try Upload");
-    img.src = src;
-    if (img.complete && img.naturalWidth > 0) apply();
-  };
+  const loadFromSrc = useCallback(
+    (src: string, stockId?: string, opts?: { skipHistory?: boolean }) => {
+      if (!opts?.skipHistory && (sourceRef.current || hasImage)) pushHistory();
+      const img = new Image();
+      const apply = () => {
+        sourceRef.current = img;
+        setHasImage(true);
+        setCropped(false);
+        setBgRemoved(false);
+        setCrop(null);
+        if (stockId) setActiveStock(stockId);
+        setDocs((prev) =>
+          prev.map((d) =>
+            d.id === activeDocId
+              ? {
+                  ...d,
+                  blank: false,
+                  stockId: stockId || d.stockId,
+                  title: stockId
+                    ? `${stockPhotos.find((p) => p.id === stockId)?.label ?? "Image"}.jpg`
+                    : d.title,
+                }
+              : d,
+          ),
+        );
+        initImageView(img);
+        setTool("move");
+        setHint("Image ready · Move / Crop / Pan · Ctrl zoom · Alt out");
+        requestDraw();
+      };
+      img.onload = apply;
+      img.onerror = () =>
+        setHint("Could not load image — try Upload or another stock");
+      img.src = src;
+      if (img.complete && img.naturalWidth > 0) apply();
+    },
+    [activeDocId, hasImage, initImageView, pushHistory, requestDraw],
+  );
 
   useEffect(() => {
     if (restoredRef.current) return;
@@ -619,18 +625,17 @@ export default function PhotoshopDemo({ switcher }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Re-fit when viewport height changes from scroll expand
+  // Re-fit when viewport size changes (scroll expand / resize)
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport || !sourceRef.current) return;
+    if (!viewport) return;
     const ro = new ResizeObserver(() => {
-      const img = sourceRef.current;
-      if (!img) return;
-      draw();
+      if (!sourceRef.current) return;
+      drawRef.current();
     });
     ro.observe(viewport);
     return () => ro.disconnect();
-  }, [draw]);
+  }, [hasImage]);
 
   const loadFile = (file: File) => {
     if (!file.type.startsWith("image/")) {
@@ -645,11 +650,29 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setHasImage(true);
       setCropped(false);
       setBgRemoved(false);
+      setCrop(null);
       setActiveStock("");
+      setDocs((prev) =>
+        prev.map((d) =>
+          d.id === activeDocId
+            ? {
+                ...d,
+                blank: false,
+                stockId: "",
+                title: file.name.slice(0, 18) || d.title,
+              }
+            : d,
+        ),
+      );
       initImageView(img);
       setTool("move");
-      setHint("Uploaded — fitted & centered · Ctrl+Z undo");
+      setHint("Uploaded — Move / Crop / Pan ready");
       URL.revokeObjectURL(url);
+      requestDraw();
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setHint("Upload failed — try another image");
     };
     img.src = url;
   };
@@ -746,12 +769,14 @@ export default function PhotoshopDemo({ switcher }: Props) {
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!hasImage) return;
+    if (!hasImage || !sourceRef.current) return;
     const viewport = viewportRef.current;
     if (!viewport) return;
+    e.preventDefault();
 
     // Pan tool / Space / middle-mouse → pan the view
     if (spaceRef.current || e.button === 1 || tool === "pan") {
+      pushHistory();
       dragRef.current = {
         mode: "pan",
         startX: e.clientX,
@@ -774,18 +799,19 @@ export default function PhotoshopDemo({ switcher }: Props) {
     }
 
     if (tool === "zoom") {
-      zoomByStep(e.altKey || e.shiftKey ? -1 : 1);
+      zoomByStep(e.shiftKey ? -1 : 1);
       return;
     }
 
-    // Brush / eraser paint — do not pan
+    // Brush / eraser — not implemented as paint; keep canvas interactive via Move
     if (tool === "brush" || tool === "eraser" || tool === "eyedropper") {
-      setHint(`${tool} · demo hint only (use Move/Pan for position)`);
+      setHint(`${tool} · preview mode · switch to Move, Crop, or Pan`);
       return;
     }
 
     // Move tool → reposition image
     if (tool === "move") {
+      pushHistory();
       dragRef.current = {
         mode: "pan",
         startX: e.clientX,
@@ -797,18 +823,27 @@ export default function PhotoshopDemo({ switcher }: Props) {
       return;
     }
 
-    if (cropped || !crop || tool !== "crop") return;
+    if (tool !== "crop" || cropped) return;
+    // Ensure a crop exists before dragging
+    let activeCrop = crop;
+    if (!activeCrop && sourceRef.current) {
+      activeCrop = makeAutoCrop(sourceRef.current, CROP_PRESETS.crop ?? 0.72);
+      setCrop(activeCrop);
+    }
+    if (!activeCrop) return;
+
+    pushHistory();
     const { x, y } = pointerPos(e);
     const inside =
-      x >= crop.x &&
-      x <= crop.x + crop.w &&
-      y >= crop.y &&
-      y <= crop.y + crop.h;
+      x >= activeCrop.x &&
+      x <= activeCrop.x + activeCrop.w &&
+      y >= activeCrop.y &&
+      y <= activeCrop.y + activeCrop.h;
     dragRef.current = {
       mode: inside ? "move" : "draw",
       startX: x,
       startY: y,
-      origin: { ...crop },
+      origin: { ...activeCrop },
       panOrigin: { ...panRef.current },
     };
     viewport.setPointerCapture(e.pointerId);
@@ -872,7 +907,10 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const applyCrop = () => {
     const canvas = canvasRef.current;
     const img = sourceRef.current;
-    if (!canvas || !img || !crop) return;
+    if (!canvas || !img || !crop || crop.w < 4 || crop.h < 4) {
+      setHint("Draw or adjust a crop first");
+      return;
+    }
     pushHistory();
     const sx = (crop.x / canvas.width) * img.naturalWidth;
     const sy = (crop.y / canvas.height) * img.naturalHeight;
@@ -889,9 +927,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
       sourceRef.current = croppedImg;
       setCrop(null);
       setCropped(true);
-      fitView();
-      setHint("Cropped — Ctrl+Z to undo");
+      setHasImage(true);
+      initImageView(croppedImg);
+      setHint("Cropped — use Move / Pan · Ctrl+Z undo");
+      requestDraw();
     };
+    croppedImg.onerror = () => setHint("Crop failed — try again");
     croppedImg.src = out.toDataURL("image/png");
   };
 
@@ -923,7 +964,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setCropped(false);
       initImageView(next);
       setHint("Basic BG removed — Ctrl+Z to undo");
-      draw();
+      requestDraw();
     };
     next.src = cutout.toDataURL("image/png");
   };
@@ -933,7 +974,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
     const img = sourceRef.current;
     // Auto crop only when Crop tool is selected — never leave crop “always on”
     if (id === "crop") {
-      if (img && !cropped) {
+      if (img) {
+        // Allow another crop pass on an already-cropped image
+        setCropped(false);
         const ratio = CROP_PRESETS.crop ?? 0.72;
         setCrop(makeAutoCrop(img, ratio));
       }
@@ -1352,6 +1395,14 @@ export default function PhotoshopDemo({ switcher }: Props) {
                       className="block max-w-none touch-none"
                     />
                   </div>
+                  {!hasImage ? (
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#00080e]/80 px-4 text-center">
+                      <p className="text-sm text-white/80">Blank document</p>
+                      <p className="text-[11px] uppercase tracking-[0.16em] text-white/45">
+                        Upload or pick a stock image to edit
+                      </p>
+                    </div>
+                  ) : null}
                   {tool === "zoom" ? (
                     <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#31a8ff]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#31a8ff]">
                       {zoomOutCursor

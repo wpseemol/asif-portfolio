@@ -102,11 +102,11 @@ function PrimaryContactButton({
   return (
     <Link
       href={href}
-      aria-label={`Book ${primary}`}
-      className={`demo-primary-cta inline-flex shrink-0 items-center gap-2 rounded-sm bg-white px-3 py-2 text-[11px] font-semibold tracking-wide text-[#0a0a0a] transition hover:bg-white/90 ${className}`}
+      aria-label={`Hire for ${primary}`}
+      className={`demo-primary-cta inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm bg-white px-2.5 text-[11px] font-semibold tracking-wide text-[#0a0a0a] no-underline transition hover:bg-white/90 ${className}`}
     >
-      <PremiumIcon className="size-3.5 shrink-0 text-[#0a0a0a]" />
-      <span className="leading-none">{primary}</span>
+      <PremiumIcon className="size-3 shrink-0" />
+      <span className="max-w-[9.5rem] truncate leading-none">{primary}</span>
     </Link>
   );
 }

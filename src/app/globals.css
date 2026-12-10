@@ -390,6 +390,13 @@ a {
 }
 
 /* Let the inspector column shrink inside the editor grid */
+.vip-photoshop .demo-main .grid,
+.vip-illustrator .demo-main .grid,
+.vip-premiere .demo-main .grid {
+  height: 100%;
+  min-height: 0;
+}
+
 .vip-photoshop .demo-main .grid > aside,
 .vip-illustrator .demo-main .grid > aside,
 .vip-premiere .demo-main .grid > aside,
