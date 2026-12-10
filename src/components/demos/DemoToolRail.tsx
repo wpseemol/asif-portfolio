@@ -48,9 +48,10 @@ const iconDropper = (
     <path d="m14 6 4 4M4 20l7-7M15 5l4 4-2 2-4-4z" />
   </svg>
 );
-const iconHand = (
+const iconPan = (
   <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6">
-    <path d="M8 11V6a1 1 0 0 1 2 0v4M10 10V5a1 1 0 0 1 2 0v5M12 10V6a1 1 0 0 1 2 0v6M14 12V8a1 1 0 0 1 2 0v7c0 3-2 5-5 5H9c-2.5 0-4-1.5-4-4v-5a1 1 0 0 1 2 0v2" />
+    <path d="M12 3v18M3 12h18" />
+    <path d="m8 7 4-4 4 4M8 17l4 4 4-4M7 8l-4 4 4 4M17 8l4 4-4 4" />
   </svg>
 );
 const iconZoom = (
@@ -117,7 +118,7 @@ export const photoshopToolGroups: ToolGroup[] = [
     id: "view",
     label: "View",
     tools: [
-      { id: "hand", label: "Hand", icon: iconHand },
+      { id: "pan", label: "Pan", icon: iconPan },
       { id: "zoom", label: "Zoom", icon: iconZoom },
     ],
   },
@@ -127,13 +128,17 @@ export const illustratorToolGroups: ToolGroup[] = [
   {
     id: "select",
     label: "Select",
-    tools: [{ id: "select", label: "Selection", icon: iconSelect }],
+    tools: [
+      { id: "select", label: "Selection", icon: iconSelect },
+      { id: "move", label: "Move", icon: iconMove },
+    ],
   },
   {
     id: "draw",
     label: "Draw",
     tools: [
       { id: "pen", label: "Pen", icon: iconPen },
+      { id: "brush", label: "Brush", icon: iconBrush },
       { id: "type", label: "Type", icon: iconType },
       { id: "rect", label: "Rectangle", icon: iconRect },
       { id: "ellipse", label: "Ellipse", icon: iconEllipse },
@@ -143,7 +148,7 @@ export const illustratorToolGroups: ToolGroup[] = [
     id: "view",
     label: "View",
     tools: [
-      { id: "hand", label: "Hand", icon: iconHand },
+      { id: "pan", label: "Pan", icon: iconPan },
       { id: "zoom", label: "Zoom", icon: iconZoom },
     ],
   },
@@ -168,7 +173,7 @@ export const premiereToolGroups: ToolGroup[] = [
     id: "view",
     label: "View",
     tools: [
-      { id: "hand", label: "Hand", icon: iconHand },
+      { id: "pan", label: "Pan", icon: iconPan },
       { id: "zoom", label: "Zoom", icon: iconZoom },
     ],
   },

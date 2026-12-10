@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import MagneticButton from "@/components/MagneticButton";
 import DemoEditorSwitch, {
   type DemoTab,
@@ -12,41 +12,36 @@ import {
 import DemoToolRail, {
   illustratorToolGroups,
 } from "@/components/demos/DemoToolRail";
-import { useEditorHistory } from "@/hooks/useEditorHistory";
-import { useZoomPan } from "@/hooks/useZoomPan";
+import DemoDocumentTabs from "@/components/demos/DemoDocumentTabs";
+import UndoRedoButtons from "@/components/demos/UndoRedoButtons";
+import { useModifierKeys } from "@/hooks/useModifierKeys";
 import { downloadDataUrl, stockIcons } from "@/lib/demo-assets";
-
-type AiSnap = {
-  text: string;
-  tagline: string;
-  icon: string;
-  color: string;
-  layout: "badge" | "horizontal" | "stacked";
-  showIcon: boolean;
-  showText: boolean;
-  objectOffset: { x: number; y: number };
-};
-
-const AI_INITIAL: AiSnap = {
-  text: "ASIF",
-  tagline: "CREATIVE",
-  icon: "spark",
-  color: "#5eead4",
-  layout: "badge",
-  showIcon: true,
-  showText: true,
-  objectOffset: { x: 0, y: 0 },
-};
-
-const brandColors = [
-  "#5eead4",
-  "#38bdf8",
-  "#67e8f9",
-  "#a5b4fc",
-  "#31a8ff",
-  "#94a3b8",
-  "#e2e8f0",
-];
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import {
+  centerView,
+  checkpoint,
+  closeDocument,
+  commitArt,
+  finishDrag,
+  fitView,
+  hydrateFromStorage,
+  minimizeDocument,
+  openDocument,
+  patchArt,
+  redo,
+  restoreDocument,
+  selectActiveMinimized,
+  selectCanRedo,
+  selectCanUndo,
+  selectDocument,
+  selectPresent,
+  selectView,
+  setEditingField,
+  setPan,
+  setTool,
+  undo,
+  zoomByStep,
+} from "@/store/illustratorSlice";
 
 function IconGlyph({
   id,
@@ -130,6 +125,7 @@ function IconGlyph({
           />
         </g>
       );
+    case "mark":
     default:
       return (
         <g>
@@ -161,33 +157,18 @@ type Props = {
 };
 
 export default function IllustratorDemo({ switcher }: Props) {
-  const svgRef = useRef<SVGSVGElement>(null);
-  const {
-    viewportRef,
-    zoom,
-    pan,
-    spaceHeld,
-    zoomPercent,
-    zoomByStep,
-    fitView,
-    centerView,
-    startPan,
-    movePan,
-    endPan,
-    isSpace,
-  } = useZoomPan(true);
-
-  const {
-    state: art,
-    commit,
-    replace,
-    checkpoint,
-    undo,
-    canUndo,
-  } = useEditorHistory<AiSnap>({
-    key: "illustrator-v1",
-    initial: AI_INITIAL,
-  });
+  const dispatch = useAppDispatch();
+  const art = useAppSelector(selectPresent);
+  const view = useAppSelector(selectView);
+  const tool = useAppSelector((s) => s.illustrator.tool);
+  const editingField = useAppSelector((s) => s.illustrator.editingField);
+  const canUndo = useAppSelector(selectCanUndo);
+  const canRedo = useAppSelector(selectCanRedo);
+  const docs = useAppSelector((s) => s.illustrator.docs);
+  const activeId = useAppSelector((s) => s.illustrator.activeId);
+  const allMinimized = useAppSelector(selectActiveMinimized);
+  const { altHeld, shiftHeld } = useModifierKeys();
+  const zoomOutCursor = altHeld || shiftHeld;
 
   const {
     text,
@@ -199,34 +180,98 @@ export default function IllustratorDemo({ switcher }: Props) {
     showText,
     objectOffset,
   } = art;
+  const { zoom, pan } = view;
 
-  const setText = (v: string) => commit({ ...art, text: v });
-  const setTagline = (v: string) => commit({ ...art, tagline: v });
-  const setIcon = (v: string) => commit({ ...art, icon: v });
-  const setColor = (v: string) => commit({ ...art, color: v });
-  const setLayout = (v: AiSnap["layout"]) => commit({ ...art, layout: v });
-  const setShowIcon = (v: boolean) => commit({ ...art, showIcon: v });
-  const setShowText = (v: boolean) => commit({ ...art, showText: v });
-  const setObjectOffset = (
-    v: { x: number; y: number } | ((p: { x: number; y: number }) => { x: number; y: number }),
-  ) => {
-    const next = typeof v === "function" ? v(art.objectOffset) : v;
-    replace({ ...art, objectOffset: next });
-  };
-
-  const [tool, setTool] = useState("select");
+  const svgRef = useRef<SVGSVGElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const textInputRef = useRef<HTMLInputElement>(null);
+  const tagInputRef = useRef<HTMLInputElement>(null);
+  const spaceRef = useRef(false);
+  const hoverRef = useRef(false);
+  const panDrag = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    origin: { x: number; y: number };
+  }>({ active: false, startX: 0, startY: 0, origin: { x: 0, y: 0 } });
   const objectDrag = useRef<{
     active: boolean;
     startX: number;
     startY: number;
     origin: { x: number; y: number };
   }>({ active: false, startX: 0, startY: 0, origin: { x: 0, y: 0 } });
-  const dragCommitted = useRef(false);
+
+  useEffect(() => {
+    dispatch(hydrateFromStorage());
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (editingField === "text") textInputRef.current?.focus();
+    if (editingField === "tagline") tagInputRef.current?.focus();
+  }, [editingField]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing =
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
+          t.isContentEditable);
+      if (typing) return;
+
+      if (e.code === "Space") {
+        if (!hoverRef.current && !spaceRef.current) return;
+        e.preventDefault();
+        if (!e.repeat) spaceRef.current = true;
+        return;
+      }
+
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      if (e.key.toLowerCase() === "z" && e.shiftKey) {
+        e.preventDefault();
+        dispatch(redo());
+      } else if (e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        dispatch(undo());
+      } else if (e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        dispatch(redo());
+      } else if (e.key === "=" || e.key === "+") {
+        e.preventDefault();
+        dispatch(zoomByStep(1));
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        dispatch(zoomByStep(-1));
+      } else if (e.key === "0") {
+        e.preventDefault();
+        dispatch(fitView());
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        spaceRef.current = false;
+        panDrag.current.active = false;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, { passive: false });
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, [dispatch]);
 
   const initials = useMemo(() => {
     const clean = text.trim() || "A";
     return clean.slice(0, 2).toUpperCase();
   }, [text]);
+
+  const brandLabel = (text || "BRAND").toUpperCase().slice(0, 12);
+  const tagLabel = (tagline || "STUDIO").toUpperCase().slice(0, 16);
+  const zoomPercent = Math.round(zoom * 100);
 
   const downloadSvg = () => {
     const svg = svgRef.current;
@@ -256,9 +301,11 @@ export default function IllustratorDemo({ switcher }: Props) {
       canvas.height = 480;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      ctx.fillStyle = "#031820";
+      ctx.fillStyle = "#4a4a4a";
       ctx.fillRect(0, 0, 640, 480);
-      ctx.drawImage(img, 0, 0, 640, 480);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(80, 60, 480, 360);
+      ctx.drawImage(img, 80, 60, 480, 360);
       downloadDataUrl(canvas.toDataURL("image/png"), "asif-illustrator-logo.png");
     };
     img.src = svgUrl;
@@ -267,36 +314,46 @@ export default function IllustratorDemo({ switcher }: Props) {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    // Ctrl + click zoom in · Alt + click zoom out
+
     if (e.ctrlKey || e.metaKey) {
-      zoomByStep(1);
+      dispatch(zoomByStep(1));
       return;
     }
     if (e.altKey) {
-      zoomByStep(-1);
+      dispatch(zoomByStep(-1));
       return;
     }
-    // Hand tool pans the artboard view
-    if (tool === "hand" || e.button === 1) {
-      startPan(e.clientX, e.clientY);
+
+    // Pan tool (or Space / middle mouse) pans the pasteboard — not the logo
+    if (tool === "pan" || spaceRef.current || e.button === 1) {
+      panDrag.current = {
+        active: true,
+        startX: e.clientX,
+        startY: e.clientY,
+        origin: { ...pan },
+      };
       viewport.setPointerCapture(e.pointerId);
       return;
     }
+
     if (tool === "zoom") {
-      zoomByStep(e.shiftKey ? -1 : 1);
+      dispatch(zoomByStep(e.altKey || e.shiftKey ? -1 : 1));
       return;
     }
-    // Space (or select/draw tools) moves the logo/icon object
-    if (
-      isSpace() ||
-      tool === "select" ||
-      tool === "pen" ||
-      tool === "type" ||
-      tool === "rect" ||
-      tool === "ellipse"
-    ) {
-      checkpoint();
-      dragCommitted.current = true;
+
+    // Type tool → edit brand text
+    if (tool === "type") {
+      dispatch(setEditingField("text"));
+      return;
+    }
+
+    // Brush / pen / shapes don't pan — only Move/Select move the logo
+    if (tool === "brush" || tool === "pen" || tool === "rect" || tool === "ellipse") {
+      return;
+    }
+
+    if (tool === "select" || tool === "move") {
+      dispatch(checkpoint());
       objectDrag.current = {
         active: true,
         startX: e.clientX,
@@ -308,27 +365,47 @@ export default function IllustratorDemo({ switcher }: Props) {
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (movePan(e.clientX, e.clientY)) return;
+    if (panDrag.current.active) {
+      dispatch(
+        setPan({
+          x: panDrag.current.origin.x + (e.clientX - panDrag.current.startX),
+          y: panDrag.current.origin.y + (e.clientY - panDrag.current.startY),
+        }),
+      );
+      return;
+    }
     if (!objectDrag.current.active) return;
     const scale = zoom || 1;
-    setObjectOffset({
-      x:
-        objectDrag.current.origin.x +
-        (e.clientX - objectDrag.current.startX) / scale,
-      y:
-        objectDrag.current.origin.y +
-        (e.clientY - objectDrag.current.startY) / scale,
-    });
+    dispatch(
+      patchArt({
+        objectOffset: {
+          x:
+            objectDrag.current.origin.x +
+            (e.clientX - objectDrag.current.startX) / scale,
+          y:
+            objectDrag.current.origin.y +
+            (e.clientY - objectDrag.current.startY) / scale,
+        },
+      }),
+    );
   };
 
   const onPointerUp = () => {
-    endPan();
-    if (objectDrag.current.active && dragCommitted.current) {
-      // final position already in replace; commit once so undo returns to pre-drag
-      dragCommitted.current = false;
+    if (panDrag.current.active) panDrag.current.active = false;
+    if (objectDrag.current.active) {
+      objectDrag.current.active = false;
+      dispatch(finishDrag());
     }
-    objectDrag.current.active = false;
   };
+
+  const panMode = tool === "pan";
+  const moveMode = tool === "select" || tool === "move";
+  const zoomCursorClass =
+    tool === "zoom"
+      ? zoomOutCursor
+        ? "demo-cursor-zoom-out"
+        : "demo-cursor-zoom-in"
+      : "";
 
   return (
     <div className="vip-illustrator overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)] text-white shadow-[0_0_60px_var(--vip-glow)]">
@@ -342,7 +419,7 @@ export default function IllustratorDemo({ switcher }: Props) {
               Illustrator demo
             </p>
             <p className="truncate text-sm text-white/70">
-              Space move icon · Ctrl zoom in · Alt zoom out
+              Move logo · Pan pasteboard · Type edits text
             </p>
           </div>
           {switcher ? (
@@ -354,14 +431,13 @@ export default function IllustratorDemo({ switcher }: Props) {
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <MagneticButton
-            onClick={() => undo()}
-            disabled={!canUndo}
-            variant="stroke"
-            className="px-3 py-2 text-xs tracking-wide"
-          >
-            Undo
-          </MagneticButton>
+          <UndoRedoButtons
+            accent="#5eead4"
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={() => dispatch(undo())}
+            onRedo={() => dispatch(redo())}
+          />
           <MagneticButton
             onClick={downloadSvg}
             variant="fill"
@@ -379,28 +455,44 @@ export default function IllustratorDemo({ switcher }: Props) {
         </div>
       </div>
 
+      <DemoDocumentTabs
+        accent="#5eead4"
+        tabs={docs.map((d) => ({
+          id: d.id,
+          title: d.title,
+          minimized: d.minimized,
+        }))}
+        activeId={activeId}
+        onSelect={(id) => dispatch(selectDocument(id))}
+        onClose={(id) => dispatch(closeDocument(id))}
+        onMinimize={(id) => dispatch(minimizeDocument(id))}
+        onRestore={(id) => dispatch(restoreDocument(id))}
+        onNew={() => dispatch(openDocument({ title: `Logo-${docs.length + 1}` }))}
+        newLabel="New file"
+      />
+
       <div className="demo-subbar flex items-center border-b border-white/10 px-3 md:px-4">
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
-              Artboard presets
+              Artboard
             </p>
             <p className="mt-1.5 text-[10px] uppercase tracking-[0.16em] text-white/45">
-              Cool teal palette · Space moves icon · Ctrl / Alt zoom
+              Zoom tool · Alt = zoom out cursor · tabs like Ai docs
             </p>
           </div>
           <div className="flex items-center gap-1 rounded-sm border border-white/10 bg-black/30 p-1">
             <button
               type="button"
               aria-label="Zoom out"
-              onClick={() => zoomByStep(-1)}
+              onClick={() => dispatch(zoomByStep(-1))}
               className="px-2.5 py-1.5 text-sm text-[#5eead4] hover:bg-[#5eead4]/15"
             >
               −
             </button>
             <button
               type="button"
-              onClick={fitView}
+              onClick={() => dispatch(fitView())}
               className="min-w-[4.5rem] px-2 py-1.5 font-mono text-xs text-white/80 hover:bg-white/5"
               title="Fit & center"
             >
@@ -409,21 +501,21 @@ export default function IllustratorDemo({ switcher }: Props) {
             <button
               type="button"
               aria-label="Zoom in"
-              onClick={() => zoomByStep(1)}
+              onClick={() => dispatch(zoomByStep(1))}
               className="px-2.5 py-1.5 text-sm text-[#5eead4] hover:bg-[#5eead4]/15"
             >
               +
             </button>
             <button
               type="button"
-              onClick={fitView}
+              onClick={() => dispatch(fitView())}
               className="border-l border-white/10 px-2.5 py-1.5 text-[10px] uppercase tracking-wider text-white/55 hover:text-white"
             >
               Fit
             </button>
             <button
               type="button"
-              onClick={centerView}
+              onClick={() => dispatch(centerView())}
               className="border-l border-white/10 px-2.5 py-1.5 text-[10px] uppercase tracking-wider text-white/55 hover:text-white"
             >
               Center
@@ -438,304 +530,419 @@ export default function IllustratorDemo({ switcher }: Props) {
             accent="#5eead4"
             groups={illustratorToolGroups}
             active={tool}
-            onSelect={setTool}
+            onSelect={(id) => dispatch(setTool(id))}
           />
           <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
-          <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-[#031820] p-2 md:p-3">
-            <div
-              ref={viewportRef}
-              className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 ${
-                spaceHeld || tool === "hand" || tool === "select"
-                  ? "cursor-grab active:cursor-grabbing"
-                  : tool === "zoom"
-                    ? "cursor-zoom-in"
-                    : "cursor-move"
-              }`}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-            >
-              <div
-                aria-hidden
-                className="pointer-events-none absolute inset-0 opacity-25 [background-image:linear-gradient(rgba(94,234,212,0.22)_1px,transparent_1px),linear-gradient(90deg,rgba(94,234,212,0.22)_1px,transparent_1px)] [background-size:24px_24px]"
-              />
-              <div
-                className="absolute left-1/2 top-1/2 origin-center will-change-transform"
-                style={{
-                  transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px)) scale(${zoom})`,
-                }}
-              >
-                <svg
-                  ref={svgRef}
-                  viewBox="0 0 320 240"
-                  className="h-auto w-[min(90vw,420px)] max-w-none"
-                  role="img"
-                  aria-label={`Logo preview for ${text}`}
-                >
-                  <g
-                    transform={`translate(${objectOffset.x} ${objectOffset.y})`}
+            {/* Illustrator-style gray pasteboard */}
+            <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-[#4a4a4a] p-2 md:p-3">
+              {allMinimized ? (
+                <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-black/40 bg-[#3a3a3a] text-center">
+                  <p className="text-sm text-white/70">All documents minimized</p>
+                  <p className="text-[11px] uppercase tracking-[0.18em] text-white/40">
+                    Click a tab or + New file to restore
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      dispatch(restoreDocument(docs[0]?.id ?? activeId))
+                    }
+                    className="border border-[#5eead4]/50 px-3 py-1.5 text-xs text-[#5eead4]"
                   >
-                    {layout === "badge" ? (
-                      <>
-                        <circle
-                          cx="160"
-                          cy="100"
-                          r="70"
-                          fill="none"
-                          stroke={color}
-                          strokeWidth="2.5"
-                        />
-                        {showIcon ? (
-                          <g transform="translate(128, 68)">
-                            <IconGlyph id={icon} color={color} size={64} />
-                          </g>
-                        ) : null}
-                        {showText ? (
-                          <text
-                            x="160"
-                            y="200"
-                            textAnchor="middle"
-                            fill={color}
-                            fontSize="18"
-                            fontFamily="var(--font-display), sans-serif"
-                            fontWeight="700"
-                            letterSpacing="4"
-                          >
-                            {(text || "BRAND").toUpperCase()}
-                          </text>
-                        ) : null}
-                        <text
-                          x="160"
-                          y="222"
-                          textAnchor="middle"
-                          fill={color}
-                          opacity="0.65"
-                          fontSize="10"
-                          letterSpacing="5"
-                        >
-                          {(tagline || "STUDIO").toUpperCase()}
-                        </text>
-                      </>
-                    ) : null}
-
-                    {layout === "horizontal" ? (
-                      <>
-                        {showIcon ? (
-                          <g transform="translate(40, 78)">
-                            <IconGlyph id={icon} color={color} size={72} />
-                          </g>
-                        ) : null}
-                        {showText ? (
-                          <>
-                            <text
-                              x={showIcon ? 130 : 40}
-                              y="118"
-                              fill={color}
-                              fontSize="36"
-                              fontFamily="var(--font-display), sans-serif"
-                              fontWeight="700"
-                            >
-                              {(text || "BRAND").toUpperCase()}
-                            </text>
-                            <text
-                              x={showIcon ? 130 : 40}
-                              y="148"
-                              fill={color}
-                              opacity="0.7"
-                              fontSize="12"
-                              letterSpacing="4"
-                            >
-                              {(tagline || "STUDIO").toUpperCase()}
-                            </text>
-                          </>
-                        ) : null}
-                      </>
-                    ) : null}
-
-                    {layout === "stacked" ? (
-                      <>
-                        {showIcon ? (
-                          <g transform="translate(124, 28)">
-                            <IconGlyph id={icon} color={color} size={72} />
-                          </g>
-                        ) : (
-                          <text
-                            x="160"
-                            y="90"
-                            textAnchor="middle"
-                            fill={color}
-                            fontSize="48"
-                            fontFamily="var(--font-display), sans-serif"
-                            fontWeight="700"
-                          >
-                            {initials}
-                          </text>
-                        )}
-                        {showText ? (
-                          <>
-                            <line
-                              x1="80"
-                              y1="130"
-                              x2="240"
-                              y2="130"
-                              stroke={color}
-                              strokeWidth="1.5"
-                              opacity="0.5"
-                            />
-                            <text
-                              x="160"
-                              y="168"
-                              textAnchor="middle"
-                              fill={color}
-                              fontSize="28"
-                              fontFamily="var(--font-display), sans-serif"
-                              fontWeight="700"
-                              letterSpacing="3"
-                            >
-                              {(text || "BRAND").toUpperCase()}
-                            </text>
-                            <text
-                              x="160"
-                              y="196"
-                              textAnchor="middle"
-                              fill={color}
-                              opacity="0.7"
-                              fontSize="11"
-                              letterSpacing="5"
-                            >
-                              {(tagline || "STUDIO").toUpperCase()}
-                            </text>
-                          </>
-                        ) : null}
-                      </>
-                    ) : null}
-                  </g>
-                </svg>
-              </div>
-              {spaceHeld ? (
-                <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#5eead4]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#5eead4]">
-                  Move icon · Space
-                </span>
+                    Restore last
+                  </button>
+                </div>
               ) : (
-                <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-black/40 px-2 py-1 text-[10px] uppercase tracking-wider text-white/50">
-                  Drag logo · Space+wheel zoom
+              <div
+                ref={viewportRef}
+                className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-black/40 bg-[#4a4a4a] ${zoomCursorClass} ${
+                  panMode
+                    ? "cursor-grab active:cursor-grabbing"
+                    : tool === "zoom"
+                      ? ""
+                      : tool === "type"
+                        ? "cursor-text"
+                        : tool === "brush" || tool === "pen"
+                          ? "cursor-crosshair"
+                          : moveMode
+                            ? "cursor-move"
+                            : "cursor-default"
+                }`}
+                onPointerEnter={() => {
+                  hoverRef.current = true;
+                }}
+                onPointerLeave={() => {
+                  hoverRef.current = false;
+                }}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerUp}
+              >
+                {/* soft vignette like Ai pasteboard */}
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 opacity-40 [background:radial-gradient(ellipse_at_center,transparent_40%,rgba(0,0,0,0.35)_100%)]"
+                />
+                <div
+                  className="absolute left-1/2 top-1/2 origin-center will-change-transform"
+                  style={{
+                    transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px)) scale(${zoom})`,
+                  }}
+                >
+                  {/* White artboard with drop shadow */}
+                  <div className="relative bg-white shadow-[0_8px_28px_rgba(0,0,0,0.45)] ring-1 ring-black/20">
+                    <svg
+                      ref={svgRef}
+                      viewBox="0 0 320 240"
+                      width={420}
+                      height={315}
+                      className="block max-w-none"
+                      role="img"
+                      aria-label={`Logo preview for ${text}`}
+                    >
+                      <defs>
+                        <clipPath id="ai-artboard-clip">
+                          <rect x="0" y="0" width="320" height="240" />
+                        </clipPath>
+                      </defs>
+                      <rect width="320" height="240" fill="#ffffff" />
+                      <g
+                        key={`logo-${icon}-${layout}`}
+                        clipPath="url(#ai-artboard-clip)"
+                        transform={`translate(${objectOffset.x} ${objectOffset.y})`}
+                      >
+                        {layout === "badge" ? (
+                          <>
+                            <circle
+                              cx="160"
+                              cy="100"
+                              r="70"
+                              fill="none"
+                              stroke={color}
+                              strokeWidth="2.5"
+                            />
+                            {showIcon ? (
+                              <g transform="translate(128, 68)">
+                                <IconGlyph
+                                  key={icon}
+                                  id={icon}
+                                  color={color}
+                                  size={64}
+                                />
+                              </g>
+                            ) : null}
+                            {showText ? (
+                              <text
+                                x="160"
+                                y="200"
+                                textAnchor="middle"
+                                fill={color}
+                                fontSize="18"
+                                fontFamily="var(--font-display), sans-serif"
+                                fontWeight="700"
+                                letterSpacing="3"
+                                textLength={Math.min(200, brandLabel.length * 14)}
+                                lengthAdjust="spacingAndGlyphs"
+                              >
+                                {brandLabel}
+                              </text>
+                            ) : null}
+                            <text
+                              x="160"
+                              y="222"
+                              textAnchor="middle"
+                              fill={color}
+                              opacity="0.65"
+                              fontSize="10"
+                              letterSpacing="4"
+                              textLength={Math.min(180, tagLabel.length * 11)}
+                              lengthAdjust="spacingAndGlyphs"
+                            >
+                              {tagLabel}
+                            </text>
+                          </>
+                        ) : null}
+
+                        {layout === "horizontal" ? (
+                          <>
+                            {showIcon ? (
+                              <g transform="translate(24, 84)">
+                                <IconGlyph
+                                  key={icon}
+                                  id={icon}
+                                  color={color}
+                                  size={64}
+                                />
+                              </g>
+                            ) : null}
+                            {showText ? (
+                              <>
+                                <text
+                                  x={showIcon ? 100 : 24}
+                                  y="118"
+                                  fill={color}
+                                  fontSize="28"
+                                  fontFamily="var(--font-display), sans-serif"
+                                  fontWeight="700"
+                                  textLength={showIcon ? 190 : 270}
+                                  lengthAdjust="spacingAndGlyphs"
+                                >
+                                  {brandLabel}
+                                </text>
+                                <text
+                                  x={showIcon ? 100 : 24}
+                                  y="146"
+                                  fill={color}
+                                  opacity="0.7"
+                                  fontSize="11"
+                                  letterSpacing="3"
+                                  textLength={showIcon ? 180 : 250}
+                                  lengthAdjust="spacingAndGlyphs"
+                                >
+                                  {tagLabel}
+                                </text>
+                              </>
+                            ) : null}
+                          </>
+                        ) : null}
+
+                        {layout === "stacked" ? (
+                          <>
+                            {showIcon ? (
+                              <g transform="translate(128, 28)">
+                                <IconGlyph
+                                  key={icon}
+                                  id={icon}
+                                  color={color}
+                                  size={64}
+                                />
+                              </g>
+                            ) : (
+                              <text
+                                x="160"
+                                y="90"
+                                textAnchor="middle"
+                                fill={color}
+                                fontSize="48"
+                                fontFamily="var(--font-display), sans-serif"
+                                fontWeight="700"
+                              >
+                                {initials}
+                              </text>
+                            )}
+                            {showText ? (
+                              <>
+                                <line
+                                  x1="80"
+                                  y1="120"
+                                  x2="240"
+                                  y2="120"
+                                  stroke={color}
+                                  strokeWidth="1.5"
+                                  opacity="0.5"
+                                />
+                                <text
+                                  x="160"
+                                  y="160"
+                                  textAnchor="middle"
+                                  fill={color}
+                                  fontSize="24"
+                                  fontFamily="var(--font-display), sans-serif"
+                                  fontWeight="700"
+                                  letterSpacing="2"
+                                  textLength={Math.min(220, brandLabel.length * 16)}
+                                  lengthAdjust="spacingAndGlyphs"
+                                >
+                                  {brandLabel}
+                                </text>
+                                <text
+                                  x="160"
+                                  y="188"
+                                  textAnchor="middle"
+                                  fill={color}
+                                  opacity="0.7"
+                                  fontSize="11"
+                                  letterSpacing="4"
+                                  textLength={Math.min(200, tagLabel.length * 12)}
+                                  lengthAdjust="spacingAndGlyphs"
+                                >
+                                  {tagLabel}
+                                </text>
+                              </>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </g>
+                    </svg>
+                  </div>
+                </div>
+                <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-black/50 px-2 py-1 text-[10px] uppercase tracking-wider text-white/70">
+                  {tool === "zoom"
+                    ? zoomOutCursor
+                      ? "Zoom out · Alt held"
+                      : "Zoom in · hold Alt to zoom out"
+                    : tool === "pan"
+                      ? "Pan pasteboard"
+                      : tool === "type"
+                        ? "Type · edit brand text"
+                        : tool === "brush"
+                          ? "Brush · draw mode"
+                          : tool === "move" || tool === "select"
+                            ? "Move logo object"
+                            : `${tool} tool`}
                 </span>
+              </div>
               )}
             </div>
-          </div>
 
-          <aside className="space-y-5 border-t border-white/10 bg-black/35 p-4 lg:border-l lg:border-t-0">
-            <label className="block text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
-              Brand text
-              <input
-                value={text}
-                onChange={(e) => setText(e.target.value.slice(0, 16))}
-                className="mt-2 w-full border border-white/15 bg-transparent px-3 py-2 text-sm outline-none focus:border-[#5eead4]"
-              />
-            </label>
-            <label className="block text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
-              Tagline
-              <input
-                value={tagline}
-                onChange={(e) => setTagline(e.target.value.slice(0, 18))}
-                className="mt-2 w-full border border-white/15 bg-transparent px-3 py-2 text-sm outline-none focus:border-[#5eead4]"
-              />
-            </label>
-
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
-                Stock icons
-              </p>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {stockIcons.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setIcon(item.id);
-                      setShowIcon(true);
-                    }}
-                    className={`flex flex-col items-center gap-1 border p-2 ${
-                      icon === item.id
-                        ? "border-[#5eead4] bg-[#5eead4]/10"
-                        : "border-white/10"
-                    }`}
-                  >
-                    <svg viewBox="0 0 64 64" className="size-8">
-                      <IconGlyph id={item.id} color={color} size={64} />
-                    </svg>
-                    <span className="text-[10px] text-white/70">
-                      {item.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
-                Layout
-              </p>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {(["badge", "horizontal", "stacked"] as const).map((l) => (
-                  <button
-                    key={l}
-                    type="button"
-                    onClick={() => setLayout(l)}
-                    className={`px-2 py-2 text-[11px] capitalize ${
-                      layout === l
-                        ? "bg-[#5eead4] text-[#042028]"
-                        : "border border-white/15"
-                    }`}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex gap-4 text-xs text-white/75">
-              <label className="inline-flex items-center gap-2">
+            <aside className="space-y-5 overflow-x-hidden border-t border-white/10 bg-[#2a2a2a] p-4 lg:border-l lg:border-t-0">
+              <label className="block text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
+                Brand text
                 <input
-                  type="checkbox"
-                  checked={showIcon}
-                  onChange={(e) => setShowIcon(e.target.checked)}
-                  className="accent-[#5eead4]"
+                  ref={textInputRef}
+                  value={text}
+                  onFocus={() => dispatch(setEditingField("text"))}
+                  onChange={(e) =>
+                    dispatch(commitArt({ text: e.target.value.slice(0, 16) }))
+                  }
+                  className={`mt-2 w-full border bg-black/20 px-3 py-2 text-sm outline-none focus:border-[#5eead4] ${
+                    editingField === "text"
+                      ? "border-[#5eead4]"
+                      : "border-white/15"
+                  }`}
                 />
-                Icon
               </label>
-              <label className="inline-flex items-center gap-2">
+              <label className="block text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
+                Tagline
                 <input
-                  type="checkbox"
-                  checked={showText}
-                  onChange={(e) => setShowText(e.target.checked)}
-                  className="accent-[#5eead4]"
+                  ref={tagInputRef}
+                  value={tagline}
+                  onFocus={() => dispatch(setEditingField("tagline"))}
+                  onChange={(e) =>
+                    dispatch(
+                      commitArt({ tagline: e.target.value.slice(0, 18) }),
+                    )
+                  }
+                  className={`mt-2 w-full border bg-black/20 px-3 py-2 text-sm outline-none focus:border-[#5eead4] ${
+                    editingField === "tagline"
+                      ? "border-[#5eead4]"
+                      : "border-white/15"
+                  }`}
                 />
-                Text
               </label>
-            </div>
 
-            <div>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
-                Color
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {brandColors.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-label={`Color ${c}`}
-                    onClick={() => setColor(c)}
-                    className={`size-8 rounded-sm border-2 ${
-                      color === c ? "border-white" : "border-transparent"
-                    }`}
-                    style={{ background: c }}
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
+                  Stock icons
+                </p>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {stockIcons.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() =>
+                        dispatch(
+                          commitArt({ icon: item.id, showIcon: true }),
+                        )
+                      }
+                      className={`flex flex-col items-center gap-1 border p-2 ${
+                        icon === item.id
+                          ? "border-[#5eead4] bg-[#5eead4]/10"
+                          : "border-white/10"
+                      }`}
+                    >
+                      <svg viewBox="0 0 64 64" className="size-8">
+                        <IconGlyph id={item.id} color={color} size={64} />
+                      </svg>
+                      <span className="text-[10px] text-white/70">
+                        {item.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
+                  Layout
+                </p>
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: "badge", label: "Badge" },
+                      { id: "horizontal", label: "Horiz" },
+                      { id: "stacked", label: "Stack" },
+                    ] as const
+                  ).map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      onClick={() => dispatch(commitArt({ layout: l.id }))}
+                      className={`min-w-0 truncate px-1.5 py-2 text-[10px] uppercase tracking-wide ${
+                        layout === l.id
+                          ? "bg-[#5eead4] text-[#042028]"
+                          : "border border-white/15 text-white/80"
+                      }`}
+                    >
+                      {l.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-4 text-xs text-white/75">
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={showIcon}
+                    onChange={(e) =>
+                      dispatch(commitArt({ showIcon: e.target.checked }))
+                    }
+                    className="accent-[#5eead4]"
                   />
-                ))}
+                  Icon
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={showText}
+                    onChange={(e) =>
+                      dispatch(commitArt({ showText: e.target.checked }))
+                    }
+                    className="accent-[#5eead4]"
+                  />
+                  Text
+                </label>
               </div>
-            </div>
-          </aside>
+
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
+                  Color
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {[
+                    "#5eead4",
+                    "#38bdf8",
+                    "#67e8f9",
+                    "#a5b4fc",
+                    "#31a8ff",
+                    "#94a3b8",
+                    "#0f172a",
+                  ].map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-label={`Color ${c}`}
+                      onClick={() => dispatch(commitArt({ color: c }))}
+                      className={`size-8 rounded-sm border-2 ${
+                        color === c ? "border-white" : "border-transparent"
+                      }`}
+                      style={{ background: c }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </aside>
           </div>
         </div>
         <DemoServiceAside tool="illustrator" />

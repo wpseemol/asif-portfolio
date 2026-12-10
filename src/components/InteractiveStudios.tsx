@@ -20,13 +20,13 @@ const tabCopy: Record<DemoTab, string> = {
   premiere: "Play stock footage, scrub timeline, download a frame",
 };
 
-/** Top + sub bars + canvas padding (+ service dock when not expanded) */
+/** Top + doc tabs + sub bars + canvas padding (+ service dock when not expanded) */
 function editorChrome(expanded: boolean) {
   if (expanded) {
-    // dock hidden in full view — topbar + subbar + pads only
-    return window.innerWidth < 768 ? 168 : 176;
+    // dock hidden — topbar + document tabs + subbar + pads
+    return window.innerWidth < 768 ? 204 : 212;
   }
-  return window.innerWidth < 768 ? 248 : 268;
+  return window.innerWidth < 768 ? 284 : 304;
 }
 
 /** Starting canvas height (compact) */
@@ -103,13 +103,9 @@ export default function InteractiveStudios() {
       shell.style.setProperty("--editor-chrome", `${chrome}px`);
       shell.style.setProperty("--editor-h", `${editorH}px`);
       shell.querySelectorAll<HTMLElement>(".demo-viewport").forEach((el) => {
-        if (isExpanded) {
-          el.style.removeProperty("height");
-          el.style.removeProperty("min-height");
-        } else {
-          el.style.height = `${rh}px`;
-          el.style.minHeight = `${rh}px`;
-        }
+        el.style.height = `${rh}px`;
+        el.style.minHeight = `${rh}px`;
+        el.style.maxHeight = `${rh}px`;
         el.style.opacity = "1";
         el.style.visibility = "visible";
       });
@@ -256,13 +252,9 @@ export default function InteractiveStudios() {
       shell.style.setProperty("--editor-chrome", `${chrome}px`);
       shell.style.setProperty("--editor-h", `${editorH}px`);
       shell.querySelectorAll<HTMLElement>(".demo-viewport").forEach((el) => {
-        if (isExpanded) {
-          el.style.removeProperty("height");
-          el.style.removeProperty("min-height");
-        } else {
-          el.style.height = `${Math.round(h)}px`;
-          el.style.minHeight = `${Math.round(h)}px`;
-        }
+        el.style.height = `${Math.round(h)}px`;
+        el.style.minHeight = `${Math.round(h)}px`;
+        el.style.maxHeight = `${Math.round(h)}px`;
         el.style.opacity = "1";
         el.style.visibility = "visible";
       });
@@ -312,11 +304,7 @@ export default function InteractiveStudios() {
           >
             Scroll → full view · Space moves object · Ctrl / Alt zoom
           </p>
-          <div
-            ref={shellRef}
-            className="studio-demo-shell min-h-[360px]"
-            style={{ ["--demo-h" as string]: "300px" }}
-          >
+          <div ref={shellRef} className="studio-demo-shell min-h-[360px]">
             {tab === "photoshop" ? (
               <PhotoshopDemo switcher={switcher} />
             ) : null}

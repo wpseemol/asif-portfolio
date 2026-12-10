@@ -12,6 +12,9 @@ import {
 import DemoToolRail, {
   photoshopToolGroups,
 } from "@/components/demos/DemoToolRail";
+import DemoDocumentTabs from "@/components/demos/DemoDocumentTabs";
+import UndoRedoButtons from "@/components/demos/UndoRedoButtons";
+import { useModifierKeys } from "@/hooks/useModifierKeys";
 import { downloadDataUrl, stockPhotos } from "@/lib/demo-assets";
 import { photoPalettes } from "@/lib/demo-palettes";
 import { removeBackgroundBasic } from "@/lib/bg-remove";
@@ -95,8 +98,25 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const [bgRemoved, setBgRemoved] = useState(false);
   const [tool, setTool] = useState("move");
   const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
   const historyRef = useRef<PsSnap[]>([]);
+  const futureRef = useRef<PsSnap[]>([]);
   const restoredRef = useRef(false);
+  const { altHeld, shiftHeld } = useModifierKeys();
+  const zoomOutCursor = altHeld || shiftHeld;
+
+  type PsDocTab = {
+    id: string;
+    title: string;
+    stockId: string;
+    minimized: boolean;
+  };
+  const [docs, setDocs] = useState<PsDocTab[]>([
+    { id: "ps-team", title: "Team.jpg", stockId: "team", minimized: false },
+  ]);
+  const [activeDocId, setActiveDocId] = useState("ps-team");
+  const activeDoc = docs.find((d) => d.id === activeDocId) ?? docs[0];
+  const allMinimized = docs.every((d) => d.minimized);
 
   useEffect(() => {
     zoomRef.current = zoom;
@@ -156,21 +176,27 @@ export default function PhotoshopDemo({ switcher }: Props) {
     tool,
   ]);
 
-  const persistHistory = useCallback((present: PsSnap | null, past: PsSnap[]) => {
-    if (!present) return;
-    writeDemoStorage(PS_STORAGE_KEY, {
-      present,
-      past: past.slice(-MAX_UNDO),
-    });
-  }, []);
+  const persistHistory = useCallback(
+    (present: PsSnap | null, past: PsSnap[], future: PsSnap[] = []) => {
+      if (!present) return;
+      writeDemoStorage(PS_STORAGE_KEY, {
+        present,
+        past: past.slice(-MAX_UNDO),
+        future: future.slice(-MAX_UNDO),
+      });
+    },
+    [],
+  );
 
   const pushHistory = useCallback(() => {
     const snap = captureSnap();
     if (!snap) return;
     const past = [...historyRef.current, snap].slice(-MAX_UNDO);
     historyRef.current = past;
+    futureRef.current = [];
     setCanUndo(past.length > 0);
-    persistHistory(snap, past);
+    setCanRedo(false);
+    persistHistory(snap, past, []);
   }, [captureSnap, persistHistory]);
 
   const applySnap = useCallback((snap: PsSnap, onFail?: () => void) => {
@@ -243,20 +269,43 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const undoEdit = useCallback(() => {
     const past = historyRef.current;
     if (past.length === 0) return;
+    const current = captureSnap();
     const previous = past[past.length - 1];
     const nextPast = past.slice(0, -1);
+    const nextFuture = current
+      ? [current, ...futureRef.current].slice(0, MAX_UNDO)
+      : futureRef.current;
     historyRef.current = nextPast;
+    futureRef.current = nextFuture;
     setCanUndo(nextPast.length > 0);
+    setCanRedo(nextFuture.length > 0);
     applySnap(previous);
-    persistHistory(previous, nextPast);
-  }, [applySnap, persistHistory]);
+    persistHistory(previous, nextPast, nextFuture);
+  }, [applySnap, captureSnap, persistHistory]);
+
+  const redoEdit = useCallback(() => {
+    const future = futureRef.current;
+    if (future.length === 0) return;
+    const current = captureSnap();
+    const next = future[0];
+    const nextFuture = future.slice(1);
+    const nextPast = current
+      ? [...historyRef.current, current].slice(-MAX_UNDO)
+      : historyRef.current;
+    historyRef.current = nextPast;
+    futureRef.current = nextFuture;
+    setCanUndo(nextPast.length > 0);
+    setCanRedo(nextFuture.length > 0);
+    applySnap(next);
+    persistHistory(next, nextPast, nextFuture);
+  }, [applySnap, captureSnap, persistHistory]);
 
   // Keep latest present in storage when image ready
   useEffect(() => {
     if (!hasImage || !sourceRef.current || !restoredRef.current) return;
     const t = window.setTimeout(() => {
       const snap = captureSnap();
-      if (snap) persistHistory(snap, historyRef.current);
+      if (snap) persistHistory(snap, historyRef.current, futureRef.current);
     }, 450);
     return () => window.clearTimeout(t);
   }, [
@@ -274,7 +323,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     persistHistory,
   ]);
 
-  // Ctrl+Z undo
+  // Ctrl+Z undo · Ctrl+Shift+Z / Ctrl+Y redo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -286,14 +335,25 @@ export default function PhotoshopDemo({ switcher }: Props) {
       ) {
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      if (e.key.toLowerCase() === "z" && e.shiftKey) {
+        e.preventDefault();
+        redoEdit();
+        return;
+      }
+      if (e.key.toLowerCase() === "z") {
         e.preventDefault();
         undoEdit();
+        return;
+      }
+      if (e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redoEdit();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undoEdit]);
+  }, [undoEdit, redoEdit]);
 
   const paintBase = useCallback(
     (ctx: CanvasRenderingContext2D, w: number, h: number) => {
@@ -667,13 +727,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
     const viewport = viewportRef.current;
     if (!viewport) return;
 
-    // Space / Hand / Move → move the image object (pan)
-    if (
-      spaceRef.current ||
-      e.button === 1 ||
-      tool === "hand" ||
-      tool === "move"
-    ) {
+    // Pan tool / Space / middle-mouse → pan the view
+    if (spaceRef.current || e.button === 1 || tool === "pan") {
       dragRef.current = {
         mode: "pan",
         startX: e.clientX,
@@ -696,7 +751,26 @@ export default function PhotoshopDemo({ switcher }: Props) {
     }
 
     if (tool === "zoom") {
-      zoomByStep(e.shiftKey ? -1 : 1);
+      zoomByStep(e.altKey || e.shiftKey ? -1 : 1);
+      return;
+    }
+
+    // Brush / eraser paint — do not pan
+    if (tool === "brush" || tool === "eraser" || tool === "eyedropper") {
+      setHint(`${tool} · demo hint only (use Move/Pan for position)`);
+      return;
+    }
+
+    // Move tool → reposition image
+    if (tool === "move") {
+      dragRef.current = {
+        mode: "pan",
+        startX: e.clientX,
+        startY: e.clientY,
+        origin: crop ?? { x: 0, y: 0, w: 0, h: 0 },
+        panOrigin: { ...panRef.current },
+      };
+      viewport.setPointerCapture(e.pointerId);
       return;
     }
 
@@ -843,8 +917,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setHint(
         "Move · drag image · Space+drag while editor visible locks scroll",
       );
-    } else if (id === "hand") {
-      setHint("Hand · drag to reposition image");
+    } else if (id === "pan") {
+      setHint("Pan · drag pasteboard view (Space also pans)");
     } else if (id === "zoom") {
       setHint("Zoom · Ctrl+wheel/click in · Alt+wheel/click out");
     } else {
@@ -852,14 +926,66 @@ export default function PhotoshopDemo({ switcher }: Props) {
     }
   };
 
-  const panMode = spaceHeld || tool === "hand" || tool === "move";
+  const panMode = spaceHeld || tool === "pan";
+  const moveMode = tool === "move";
+  const zoomCursorClass =
+    tool === "zoom"
+      ? zoomOutCursor
+        ? "demo-cursor-zoom-out"
+        : "demo-cursor-zoom-in"
+      : "";
   const cursorClass = panMode
     ? "cursor-grab"
-    : tool === "zoom"
-      ? "cursor-zoom-in"
-      : tool === "crop" && !cropped
-        ? "cursor-crosshair"
-        : "cursor-default";
+    : moveMode
+      ? "cursor-move"
+      : tool === "zoom"
+        ? ""
+        : tool === "brush" || tool === "eraser"
+          ? "cursor-crosshair"
+          : tool === "crop" && !cropped
+            ? "cursor-crosshair"
+            : "cursor-default";
+
+  const openDocFromStock = (stockId: string, label: string) => {
+    const existing = docs.find((d) => d.stockId === stockId && !d.minimized);
+    if (existing) {
+      setActiveDocId(existing.id);
+      setDocs((prev) =>
+        prev.map((d) =>
+          d.id === existing.id ? { ...d, minimized: false } : d,
+        ),
+      );
+      const photo = stockPhotos.find((p) => p.id === stockId);
+      if (photo) loadFromSrc(photo.src, photo.id);
+      return;
+    }
+    if (docs.length >= 6) return;
+    const id = `ps-${stockId}-${Date.now()}`;
+    setDocs((prev) => [
+      ...prev.map((d) => ({ ...d, minimized: false })),
+      { id, title: `${label}.jpg`, stockId, minimized: false },
+    ]);
+    setActiveDocId(id);
+    const photo = stockPhotos.find((p) => p.id === stockId);
+    if (photo) loadFromSrc(photo.src, photo.id);
+  };
+
+  const openNewDoc = () => {
+    if (docs.length >= 6) return;
+    const photo = stockPhotos[docs.length % stockPhotos.length];
+    const id = `ps-new-${Date.now()}`;
+    setDocs((prev) => [
+      ...prev,
+      {
+        id,
+        title: `Untitled-${prev.length + 1}.psd`,
+        stockId: photo.id,
+        minimized: false,
+      },
+    ]);
+    setActiveDocId(id);
+    loadFromSrc(photo.src, photo.id);
+  };
 
   const actualPercent = Math.round(zoom * fitScaleRef.current * 100);
 
@@ -887,14 +1013,13 @@ export default function PhotoshopDemo({ switcher }: Props) {
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          <MagneticButton
-            onClick={undoEdit}
-            disabled={!canUndo}
-            variant="stroke"
-            className="px-3 py-2 text-xs tracking-wide"
-          >
-            Undo
-          </MagneticButton>
+          <UndoRedoButtons
+            accent="#31a8ff"
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={undoEdit}
+            onRedo={redoEdit}
+          />
           <MagneticButton
             onClick={() => fileRef.current?.click()}
             variant="fill"
@@ -939,6 +1064,66 @@ export default function PhotoshopDemo({ switcher }: Props) {
         />
       </div>
 
+      <DemoDocumentTabs
+        accent="#31a8ff"
+        tabs={docs.map((d) => ({
+          id: d.id,
+          title: d.title,
+          minimized: d.minimized,
+        }))}
+        activeId={activeDocId}
+        onSelect={(id) => {
+          const doc = docs.find((d) => d.id === id);
+          if (!doc) return;
+          setDocs((prev) =>
+            prev.map((d) =>
+              d.id === id ? { ...d, minimized: false } : d,
+            ),
+          );
+          setActiveDocId(id);
+          const photo = stockPhotos.find((p) => p.id === doc.stockId);
+          if (photo) loadFromSrc(photo.src, photo.id);
+        }}
+        onClose={(id) => {
+          if (docs.length <= 1) return;
+          const next = docs.filter((d) => d.id !== id);
+          setDocs(next);
+          if (activeDocId === id) {
+            const fallback = next.find((d) => !d.minimized) ?? next[0];
+            setActiveDocId(fallback.id);
+            const photo = stockPhotos.find((p) => p.id === fallback.stockId);
+            if (photo) loadFromSrc(photo.src, photo.id);
+          }
+        }}
+        onMinimize={(id) => {
+          setDocs((prev) =>
+            prev.map((d) => (d.id === id ? { ...d, minimized: true } : d)),
+          );
+          if (activeDocId === id) {
+            const next = docs.find((d) => d.id !== id && !d.minimized);
+            if (next) {
+              setActiveDocId(next.id);
+              const photo = stockPhotos.find((p) => p.id === next.stockId);
+              if (photo) loadFromSrc(photo.src, photo.id);
+            }
+          }
+        }}
+        onRestore={(id) => {
+          const doc = docs.find((d) => d.id === id);
+          if (!doc) return;
+          setDocs((prev) =>
+            prev.map((d) =>
+              d.id === id ? { ...d, minimized: false } : d,
+            ),
+          );
+          setActiveDocId(id);
+          const photo = stockPhotos.find((p) => p.id === doc.stockId);
+          if (photo) loadFromSrc(photo.src, photo.id);
+        }}
+        onNew={openNewDoc}
+        newLabel="New file"
+      />
+
       <div className="demo-subbar flex items-center border-b border-white/10 px-3 md:px-4">
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -950,7 +1135,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
                 <button
                   key={photo.id}
                   type="button"
-                  onClick={() => loadFromSrc(photo.src, photo.id)}
+                  onClick={() => openDocFromStock(photo.id, photo.label)}
                   className={`relative h-12 w-[4.5rem] shrink-0 overflow-hidden border ${
                     activeStock === photo.id
                       ? "border-[#31a8ff]"
@@ -1026,41 +1211,71 @@ export default function PhotoshopDemo({ switcher }: Props) {
           />
           <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_200px]">
             <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-[#001018] p-2 md:p-3">
-              <div
-                ref={viewportRef}
-                className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 bg-[#00080e] ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
-                onPointerEnter={() => {
-                  hoverRef.current = true;
-                }}
-                onPointerLeave={() => {
-                  hoverRef.current = false;
-                }}
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerCancel={onPointerUp}
-              >
-                <div
-                  className="origin-center will-change-transform"
-                  style={{
-                    transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                  }}
-                >
-                  <canvas
-                    ref={canvasRef}
-                    className="block max-w-none touch-none"
-                  />
+              {allMinimized || activeDoc?.minimized ? (
+                <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-white/10 bg-[#00080e] text-center">
+                  <p className="text-sm text-white/70">Document minimized</p>
+                  <p className="text-[11px] uppercase tracking-[0.18em] text-white/40">
+                    Click a tab or + New file to restore
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = docs[0]?.id ?? activeDocId;
+                      setDocs((prev) =>
+                        prev.map((d) =>
+                          d.id === id ? { ...d, minimized: false } : d,
+                        ),
+                      );
+                      setActiveDocId(id);
+                    }}
+                    className="border border-[#31a8ff]/50 px-3 py-1.5 text-xs text-[#31a8ff]"
+                  >
+                    Restore
+                  </button>
                 </div>
-                {spaceHeld ? (
-                  <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#31a8ff]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#31a8ff]">
-                    Move image · Space
-                  </span>
-                ) : (
-                  <span className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[10px] uppercase tracking-[0.16em] text-white/40">
-                    {hint}
-                  </span>
-                )}
-              </div>
+              ) : (
+                <div
+                  ref={viewportRef}
+                  className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 bg-[#00080e] ${zoomCursorClass} ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
+                  onPointerEnter={() => {
+                    hoverRef.current = true;
+                  }}
+                  onPointerLeave={() => {
+                    hoverRef.current = false;
+                  }}
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerUp}
+                >
+                  <div
+                    className="origin-center will-change-transform"
+                    style={{
+                      transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                    }}
+                  >
+                    <canvas
+                      ref={canvasRef}
+                      className="block max-w-none touch-none"
+                    />
+                  </div>
+                  {tool === "zoom" ? (
+                    <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#31a8ff]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#31a8ff]">
+                      {zoomOutCursor
+                        ? "Zoom out · Alt"
+                        : "Zoom in · hold Alt to zoom out"}
+                    </span>
+                  ) : spaceHeld ? (
+                    <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#31a8ff]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#31a8ff]">
+                      Move image · Space
+                    </span>
+                  ) : (
+                    <span className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[10px] uppercase tracking-[0.16em] text-white/40">
+                      {hint}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             <aside className="space-y-5 border-t border-white/10 bg-black/35 p-4 lg:border-l lg:border-t-0">

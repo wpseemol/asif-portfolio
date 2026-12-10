@@ -13,6 +13,7 @@ import {
 import DemoToolRail, {
   premiereToolGroups,
 } from "@/components/demos/DemoToolRail";
+import UndoRedoButtons from "@/components/demos/UndoRedoButtons";
 import { useEditorHistory } from "@/hooks/useEditorHistory";
 import { downloadDataUrl, stockVideo } from "@/lib/demo-assets";
 
@@ -38,7 +39,9 @@ export default function PremiereDemo({ switcher }: Props) {
     state: edit,
     commit,
     undo,
+    redo,
     canUndo,
+    canRedo,
   } = useEditorHistory<{
     filter: "none" | "cool" | "warm" | "mono";
     tool: string;
@@ -187,14 +190,13 @@ export default function PremiereDemo({ switcher }: Props) {
           <span className="font-mono text-xs text-[#a5b4fc]/90">
             {formatTime(time)} / {formatTime(duration)}
           </span>
-          <MagneticButton
-            onClick={() => undo()}
-            disabled={!canUndo}
-            variant="stroke"
-            className="px-3 py-2 text-xs tracking-wide"
-          >
-            Undo
-          </MagneticButton>
+          <UndoRedoButtons
+            accent="#a5b4fc"
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={() => undo()}
+            onRedo={() => redo()}
+          />
           <MagneticButton
             onClick={toggle}
             variant="fill"
@@ -283,7 +285,7 @@ export default function PremiereDemo({ switcher }: Props) {
             <div
               ref={trackRef}
               className={`relative mt-4 space-y-3 ${
-                tool === "hand" ? "cursor-grab" : "cursor-ew-resize"
+                tool === "pan" ? "cursor-grab" : "cursor-ew-resize"
               }`}
               onPointerDown={scrub}
             >

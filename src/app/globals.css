@@ -303,15 +303,16 @@ a {
  * keep the same canvas height AND the same total card height.
  */
 .studio-demo-shell {
-  --demo-h: 320px;
-  --editor-chrome: 268px;
+  --demo-h: 300px;
+  --editor-chrome: 304px;
+  /* Prefer explicit --editor-h from JS; fallback keeps compact layout stable */
   --editor-h: calc(var(--demo-h) + var(--editor-chrome));
   opacity: 1 !important;
   visibility: visible !important;
 }
 
 .studio-frame[data-expanded="true"] .studio-demo-shell {
-  --editor-chrome: 176px;
+  --editor-chrome: 212px;
 }
 
 .demo-topbar {
@@ -330,14 +331,27 @@ a {
 }
 
 .demo-viewport {
+  flex: none !important;
   height: var(--demo-h, 320px) !important;
-  min-height: 240px !important;
+  min-height: var(--demo-h, 320px) !important;
   max-height: var(--demo-h, 320px) !important;
   width: 100%;
   opacity: 1 !important;
   visibility: visible !important;
   transition: none;
   box-sizing: border-box;
+}
+
+/* Zoom tool: in vs out (Alt / Shift) */
+.demo-cursor-zoom-in {
+  cursor: zoom-in !important;
+}
+.demo-cursor-zoom-out {
+  cursor: zoom-out !important;
+}
+
+.demo-doc-tabs {
+  flex: 0 0 auto;
 }
 
 .vip-photoshop,
@@ -365,19 +379,26 @@ a {
   overflow: hidden;
 }
 
-/* Full view: canvas fills leftover height so no empty strip under the viewport */
-.studio-frame[data-expanded="true"] .demo-canvas-pad {
+/*
+ * Full view: editor is viewport − 5px. Hide the right inspector so the
+ * canvas can keep --demo-h without being crushed by a stacked panel.
+ */
+.studio-frame[data-expanded="true"] .demo-main > .flex {
   flex: 1 1 auto;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
 }
 
-.studio-frame[data-expanded="true"] .demo-viewport {
-  flex: 1 1 auto;
-  height: auto !important;
-  min-height: 240px !important;
-  max-height: none !important;
+.studio-frame[data-expanded="true"] .demo-main .grid {
+  display: block;
+}
+
+.studio-frame[data-expanded="true"] .demo-main .grid > :not(.demo-canvas-pad) {
+  display: none;
+}
+
+.studio-frame[data-expanded="true"] .demo-canvas-pad {
+  display: block;
+  width: 100%;
 }
 
 .demo-tool-rail {
