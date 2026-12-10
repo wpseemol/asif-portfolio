@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { Syne, Manrope } from "next/font/google";
+import SiteFooter from "@/components/SiteFooter";
+import SiteHeader from "@/components/SiteHeader";
+import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 
 const syne = Syne({
@@ -15,19 +18,45 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
-  title: "Asif Iqbol Suzon — Graphic Design, Video & Content",
+  title: {
+    default: "Asif Iqbol Suzon — Graphic Design, Video & Content",
+    template: "%s · Asif Iqbol Suzon",
+  },
   description:
     "Portfolio of Asif Iqbol Suzon — graphic designer, video editor, and content creator for companies.",
 };
+
+const themeInitScript = `
+(function(){
+  try {
+    var stored = localStorage.getItem('asif-theme');
+    var theme = stored === 'light' || stored === 'dark'
+      ? stored
+      : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.classList.add(theme);
+    document.documentElement.style.colorScheme = theme;
+  } catch (e) {
+    document.documentElement.classList.add('dark');
+  }
+})();
+`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
       className={`${syne.variable} ${manrope.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col font-[family-name:var(--font-body)]">
-        {children}
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="flex min-h-full flex-col font-[family-name:var(--font-body)]">
+        <ThemeProvider>
+          <SiteHeader />
+          <main className="flex-1">{children}</main>
+          <SiteFooter />
+        </ThemeProvider>
       </body>
     </html>
   );

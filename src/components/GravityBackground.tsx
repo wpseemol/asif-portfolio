@@ -11,7 +11,8 @@ type Ball = {
   bounce: number;
 };
 
-const COLORS = [0x3d6b58, 0x5a8f78, 0xc9a86c, 0x8ba4b8, 0xe8e4dc];
+const COLORS_DARK = [0x3d6b58, 0x5a8f78, 0xc9a86c, 0x8ba4b8, 0xe8e4dc];
+const COLORS_LIGHT = [0x3d6b58, 0x2f5545, 0xa8843f, 0x5a6470, 0x1a222d];
 
 export default function GravityBackground() {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -23,6 +24,9 @@ export default function GravityBackground() {
     const prefersReduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
+    const isDark = document.documentElement.classList.contains("dark");
+    const COLORS = isDark ? COLORS_DARK : COLORS_LIGHT;
+    const baseOpacity = isDark ? 0.55 : 0.35;
 
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
@@ -70,7 +74,7 @@ export default function GravityBackground() {
       const material = new THREE.MeshBasicMaterial({
         color,
         transparent: true,
-        opacity: 0.55 + Math.random() * 0.3,
+        opacity: baseOpacity + Math.random() * 0.3,
       });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(x, y, 0);

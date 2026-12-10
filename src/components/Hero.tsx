@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import GravityBackground from "./GravityBackground";
@@ -39,9 +40,8 @@ export default function Hero() {
     <section
       id="top"
       ref={rootRef}
-      className="relative min-h-[100svh] overflow-hidden bg-[var(--ink)]"
+      className="relative min-h-[100svh] overflow-hidden bg-[var(--bg)]"
     >
-      {/* Full-bleed portrait plane */}
       <div
         data-hero-portrait
         className="pointer-events-none absolute inset-0 z-0"
@@ -56,11 +56,11 @@ export default function Hero() {
         />
         <div
           aria-hidden
-          className="absolute inset-0 bg-gradient-to-r from-[var(--ink)] via-[var(--ink)]/88 to-[var(--ink)]/35 md:via-[var(--ink)]/75 md:to-transparent"
+          className="absolute inset-0 bg-gradient-to-r from-[var(--hero-scrim-from)] via-[var(--overlay-mid)] to-[var(--overlay-soft)]"
         />
         <div
           aria-hidden
-          className="absolute inset-0 bg-gradient-to-t from-[var(--ink)] via-transparent to-[var(--ink)]/40"
+          className="absolute inset-0 bg-gradient-to-t from-[var(--hero-scrim-from)] via-transparent to-[var(--overlay-soft)]"
         />
       </div>
 
@@ -68,14 +68,14 @@ export default function Hero() {
 
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 z-[1] opacity-30 [background-image:radial-gradient(rgba(232,228,220,0.14)_1px,transparent_1px)] [background-size:26px_26px] md:opacity-25"
+        className="pointer-events-none absolute inset-0 z-[1] opacity-40 [background-image:radial-gradient(var(--dot)_1px,transparent_1px)] [background-size:26px_26px]"
       />
 
       <div className="pointer-events-none relative z-10 mx-auto flex min-h-[100svh] max-w-6xl flex-col justify-end px-6 pb-16 pt-28 md:justify-center md:px-8 md:pb-24 md:pt-24">
         <div className="max-w-xl">
           <p
             data-hero-brand
-            className="font-[family-name:var(--font-display)] text-5xl leading-[0.95] tracking-tight text-[var(--cream)] sm:text-6xl md:text-7xl lg:text-8xl"
+            className="font-[family-name:var(--font-display)] text-5xl leading-[0.95] tracking-tight text-[var(--fg)] sm:text-6xl md:text-7xl lg:text-8xl"
           >
             Asif Iqbol
             <br />
@@ -83,13 +83,13 @@ export default function Hero() {
           </p>
           <h1
             data-hero-line
-            className="mt-6 max-w-md font-[family-name:var(--font-body)] text-lg text-[var(--cream)]/90 md:text-xl"
+            className="mt-6 max-w-md font-[family-name:var(--font-body)] text-lg text-[var(--fg)]/90 md:text-xl"
           >
             Graphic design, video, and content that move your brand.
           </h1>
           <p
             data-hero-sub
-            className="mt-4 max-w-sm text-sm leading-relaxed text-[var(--cream-muted)] md:text-base"
+            className="mt-4 max-w-sm text-sm leading-relaxed text-[var(--fg-muted)] md:text-base"
           >
             Visual identity, edits, and stories built for companies that want to
             stand out.
@@ -98,35 +98,34 @@ export default function Hero() {
             data-hero-cta
             className="pointer-events-auto mt-8 flex flex-wrap gap-3"
           >
-            <a
-              href="#contact"
-              className="inline-flex items-center bg-[var(--sage)] px-6 py-3 text-sm font-medium tracking-wide text-[var(--cream)] transition-colors hover:bg-[var(--sage-bright)]"
+            <Link
+              href="/contact"
+              className="inline-flex items-center bg-[var(--sage)] px-6 py-3 text-sm font-medium tracking-wide text-[#e8e4dc] transition-colors hover:bg-[var(--sage-bright)]"
             >
               Work with me
-            </a>
-            <a
-              href="#services"
-              className="inline-flex items-center border border-[var(--cream)]/25 px-6 py-3 text-sm tracking-wide text-[var(--cream)] transition-colors hover:border-[var(--cream)]/55"
+            </Link>
+            <Link
+              href="/services"
+              className="inline-flex items-center border border-[var(--border)] px-6 py-3 text-sm tracking-wide text-[var(--fg)] transition-colors hover:border-[var(--fg-muted)]"
             >
               View services
-            </a>
+            </Link>
           </div>
           <p
             data-hero-hint
-            className="mt-10 text-xs uppercase tracking-[0.22em] text-[var(--cream-muted)]"
+            className="mt-10 text-xs uppercase tracking-[0.22em] text-[var(--fg-muted)]"
           >
             Click the background — orbs fall & bounce
           </p>
         </div>
       </div>
 
-      {/* Dot grid accent */}
       <div
         aria-hidden
         className="pointer-events-none absolute right-6 top-24 z-10 grid grid-cols-4 gap-1.5 opacity-60 md:right-10 md:top-28 md:grid-cols-5"
       >
         {Array.from({ length: 20 }).map((_, i) => (
-          <span key={i} className="size-1 rounded-full bg-[var(--cream)]/80" />
+          <span key={i} className="size-1 rounded-full bg-[var(--fg)]/70" />
         ))}
       </div>
     </section>

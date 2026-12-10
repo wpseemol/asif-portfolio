@@ -1,15 +1,51 @@
 @import "tailwindcss";
 
-:root {
-  --ink: #1e2733;
-  --ink-deep: #161d27;
-  --cream: #e8e4dc;
-  --cream-muted: #a8a49a;
+:root,
+html.light {
+  --bg: #f2efe8;
+  --bg-elevated: #e7e2d8;
+  --fg: #1a222d;
+  --fg-muted: #5a6470;
+  --sage: #3d6b58;
+  --sage-bright: #2f5545;
+  --gold: #a8843f;
+  --border: color-mix(in oklab, #1a222d 14%, transparent);
+  --overlay-strong: color-mix(in oklab, #f2efe8 92%, transparent);
+  --overlay-mid: color-mix(in oklab, #f2efe8 78%, transparent);
+  --overlay-soft: color-mix(in oklab, #f2efe8 40%, transparent);
+  --hero-scrim-from: #f2efe8;
+  --dot: color-mix(in oklab, #1a222d 18%, transparent);
+  --background: var(--bg);
+  --foreground: var(--fg);
+
+  /* Legacy aliases used across components */
+  --ink: var(--bg);
+  --ink-deep: var(--bg-elevated);
+  --cream: var(--fg);
+  --cream-muted: var(--fg-muted);
+}
+
+html.dark {
+  --bg: #1e2733;
+  --bg-elevated: #161d27;
+  --fg: #e8e4dc;
+  --fg-muted: #a8a49a;
   --sage: #3d6b58;
   --sage-bright: #5a8f78;
   --gold: #c9a86c;
-  --background: var(--ink);
-  --foreground: var(--cream);
+  --border: color-mix(in oklab, #e8e4dc 12%, transparent);
+  --overlay-strong: color-mix(in oklab, #1e2733 92%, transparent);
+  --overlay-mid: color-mix(in oklab, #1e2733 78%, transparent);
+  --overlay-soft: color-mix(in oklab, #1e2733 40%, transparent);
+  --hero-scrim-from: #1e2733;
+  --dot: color-mix(in oklab, #e8e4dc 18%, transparent);
+  --background: var(--bg);
+  --foreground: var(--fg);
+
+  --ink: var(--bg);
+  --ink-deep: var(--bg-elevated);
+  --cream: var(--fg);
+  --cream-muted: var(--fg-muted);
 }
 
 @theme inline {
@@ -22,15 +58,20 @@ html {
   scroll-behavior: smooth;
 }
 
+html:not(.light):not(.dark) {
+  color-scheme: dark;
+}
+
 body {
-  background: var(--ink);
-  color: var(--cream);
+  background: var(--bg);
+  color: var(--fg);
   font-family: var(--font-body), system-ui, sans-serif;
+  transition: background-color 0.35s ease, color 0.35s ease;
 }
 
 ::selection {
-  background: color-mix(in oklab, var(--sage) 55%, transparent);
-  color: var(--cream);
+  background: color-mix(in oklab, var(--sage) 45%, transparent);
+  color: var(--fg);
 }
 
 a {

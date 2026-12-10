@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
-export default function About() {
+export default function AboutPreview() {
   const rootRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -36,9 +37,8 @@ export default function About() {
 
   return (
     <section
-      id="about"
       ref={rootRef}
-      className="relative overflow-hidden bg-[var(--ink)] py-24 md:py-32"
+      className="relative overflow-hidden bg-[var(--bg)] py-24 md:py-32"
     >
       <div
         aria-hidden
@@ -49,13 +49,19 @@ export default function About() {
           <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
             About
           </p>
-          <h2 className="mt-4 font-[family-name:var(--font-display)] text-4xl tracking-tight text-[var(--cream)] md:text-5xl">
+          <h2 className="mt-4 font-[family-name:var(--font-display)] text-4xl tracking-tight text-[var(--fg)] md:text-5xl">
             Design with clarity.
             <br />
             Edit with rhythm.
           </h2>
+          <Link
+            href="/about"
+            className="mt-8 inline-block text-sm text-[var(--sage-bright)] hover:text-[var(--fg)]"
+          >
+            More about me →
+          </Link>
         </div>
-        <div className="space-y-6 text-base leading-relaxed text-[var(--cream-muted)] md:text-lg">
+        <div className="space-y-6 text-base leading-relaxed text-[var(--fg-muted)] md:text-lg">
           <p data-about>
             I&apos;m Asif Iqbol Suzon — a graphic designer, video editor, and
             content creator helping companies shape how they look and sound
@@ -65,9 +71,6 @@ export default function About() {
             From brand visuals to polished edits and ready-to-post content, the
             goal is simple: work that feels professional, memorable, and true to
             your business.
-          </p>
-          <p data-about className="text-[var(--cream)]">
-            Available for freelance and company collaborations.
           </p>
         </div>
       </div>
