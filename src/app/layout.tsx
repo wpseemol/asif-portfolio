@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { Syne, Manrope } from "next/font/google";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
@@ -58,15 +57,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="flex min-h-full flex-col font-[family-name:var(--font-body)]">
-        <Suspense fallback={null}>
-          <StoreProvider>
-            <ThemeProvider>
-              <SiteHeader />
-              <main className="flex-1">{children}</main>
-              <SiteFooter />
-            </ThemeProvider>
-          </StoreProvider>
-        </Suspense>
+        <StoreProvider>
+          <ThemeProvider>
+            <SiteHeader />
+            <main className="flex-1">{children}</main>
+            <SiteFooter />
+          </ThemeProvider>
+        </StoreProvider>
       </body>
     </html>
   );

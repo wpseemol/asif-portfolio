@@ -37,8 +37,7 @@ const COLORS_LIGHT = [0x3d6b58, 0x2f5545, 0xa8843f, 0x5a6470, 0x1a222d];
 
 function loadTexture(url: string): Promise<THREE.Texture> {
   return new Promise((resolve, reject) => {
-    const loader = new THREE.TextureLoader();
-    loader.load(
+    new THREE.TextureLoader().load(
       url,
       (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
@@ -59,28 +58,21 @@ export default function GravityBackground() {
 
     let disposed = false;
     let raf = 0;
-    let cleanupFn: (() => void) | null = null;
+    let removeListeners: (() => void) | null = null;
 
+    try {
     const prefersReduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
     const isDark =
       document.documentElement.classList.contains("dark") ||
-      document.documentElement.getAttribute("data-theme") === "dark";
+      document.documentElement.getAttribute("data-theme") === "dark" ||
+      (!document.documentElement.classList.contains("light") &&
+        document.documentElement.getAttribute("data-theme") !== "light");
     const COLORS = isDark ? COLORS_DARK : COLORS_LIGHT;
     const fillAlpha = isDark ? 0.28 : 0.22;
     const rimAlpha = isDark ? 0.7 : 0.55;
 
-    const start = () => {
-      if (disposed || cleanupFn) return;
-      try {
-        cleanupFn = boot();
-      } catch (err) {
-        console.error("GravityBackground failed to start", err);
-      }
-    };
-
-    const boot = () => {
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
     camera.position.z = 5;
@@ -90,7 +82,8 @@ export default function GravityBackground() {
       alpha: true,
       powerPreference: "high-performance",
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setClearColor(0x000000, 0);
     const canvas = renderer.domElement;
     canvas.style.display = "block";
@@ -116,18 +109,15 @@ export default function GravityBackground() {
     let lastTapAt = 0;
     let lastTapBubble: Bubble | null = null;
     let hoverBubble: Bubble | null = null;
-    let disposed = false;
     let frame = 0;
-    let raf = 0;
 
     const setCursor = (c: string) => {
       mount.style.cursor = c;
     };
 
     const resize = () => {
-      const w = mount.clientWidth;
-      const h = mount.clientHeight;
-      if (w < 1 || h < 1) return;
+      const w = Math.max(1, mount.clientWidth);
+      const h = Math.max(1, mount.clientHeight);
       renderer.setSize(w, h, false);
       const aspect = w / h;
       camera.left = -aspect;
@@ -139,7 +129,8 @@ export default function GravityBackground() {
     resize();
 
     const worldBounds = () => {
-      const aspect = mount.clientWidth / Math.max(1, mount.clientHeight);
+      const aspect =
+        Math.max(1, mount.clientWidth) / Math.max(1, mount.clientHeight);
       return { left: -aspect, right: aspect, top: 1, bottom: -1 };
     };
 
@@ -151,8 +142,6 @@ export default function GravityBackground() {
       return {
         x: bounds.left + nx * (bounds.right - bounds.left),
         y: bounds.top - ny * (bounds.top - bounds.bottom),
-        nx,
-        ny,
       };
     };
 
@@ -180,9 +169,7 @@ export default function GravityBackground() {
       (b.rim.material as THREE.Material).dispose();
       if (b.icon) {
         b.icon.geometry.dispose();
-        const mat = b.icon.material as THREE.MeshBasicMaterial;
-        // Shared textures — don't dispose map here
-        mat.dispose();
+        (b.icon.material as THREE.Material).dispose();
       }
     };
 
@@ -198,7 +185,10 @@ export default function GravityBackground() {
         const r = 0.008 + Math.random() * 0.014;
         const geo = new THREE.CircleGeometry(r, 12);
         const mat = new THREE.MeshBasicMaterial({
-          color: Math.random() > 0.45 ? color : COLORS[Math.floor(Math.random() * COLORS.length)],
+          color:
+            Math.random() > 0.45
+              ? color
+              : COLORS[Math.floor(Math.random() * COLORS.length)],
           transparent: true,
           opacity: isDark ? 0.85 : 0.7,
         });
@@ -227,25 +217,25 @@ export default function GravityBackground() {
       const group = new THREE.Group();
       group.position.set(x, y, 0);
 
-      const fillGeo = new THREE.CircleGeometry(radius, 48);
-      const fillMat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: fillAlpha + Math.random() * 0.18,
-        depthWrite: false,
-      });
-      const fill = new THREE.Mesh(fillGeo, fillMat);
-
-      const rimGeo = new THREE.RingGeometry(radius * 0.86, radius, 48);
-      const rimMat = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: rimAlpha * (0.55 + Math.random() * 0.35),
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-      const rim = new THREE.Mesh(rimGeo, rimMat);
-
+      const fill = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 48),
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: fillAlpha + Math.random() * 0.18,
+          depthWrite: false,
+        }),
+      );
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.86, radius, 48),
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: rimAlpha * (0.55 + Math.random() * 0.35),
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      );
       group.add(fill);
       group.add(rim);
 
@@ -256,27 +246,29 @@ export default function GravityBackground() {
         const tex =
           iconTextures[Math.floor(Math.random() * iconTextures.length)];
         const iconSize = radius * 1.05;
-        const iconGeo = new THREE.PlaneGeometry(iconSize, iconSize);
-        const iconMat = new THREE.MeshBasicMaterial({
-          map: tex,
-          transparent: true,
-          opacity: isDark ? 0.92 : 0.88,
-          depthWrite: false,
-        });
-        icon = new THREE.Mesh(iconGeo, iconMat);
+        icon = new THREE.Mesh(
+          new THREE.PlaneGeometry(iconSize, iconSize),
+          new THREE.MeshBasicMaterial({
+            map: tex,
+            transparent: true,
+            opacity: isDark ? 0.92 : 0.88,
+            depthWrite: false,
+          }),
+        );
         icon.position.z = 0.05;
         group.add(icon);
       }
 
       scene.add(group);
-
       const impulse = opts?.impulse ?? false;
       const bubble: Bubble = {
         group,
         fill,
         rim,
         icon,
-        vx: impulse ? (Math.random() - 0.5) * 0.05 : (Math.random() - 0.5) * 0.012,
+        vx: impulse
+          ? (Math.random() - 0.5) * 0.05
+          : (Math.random() - 0.5) * 0.012,
         vy: impulse ? 0.018 + Math.random() * 0.04 : Math.random() * 0.01,
         radius,
         bounce: 0.68 + Math.random() * 0.18,
@@ -294,26 +286,47 @@ export default function GravityBackground() {
       return bubble;
     };
 
-    const seed = async () => {
-      try {
-        const loaded = await Promise.all(
-          ICON_SRCS.map((src) => loadTexture(src).catch(() => null)),
-        );
-        for (const tex of loaded) {
-          if (tex) iconTextures.push(tex);
-        }
-      } catch {
-        // Icons optional — solid bubbles still work
-      }
-      if (disposed) return;
+    const seedAmbient = () => {
       const count = prefersReduced ? 6 : 12;
       for (let i = 0; i < count; i++) {
         spawnBubble(0.12 + Math.random() * 0.76, Math.random() * 0.75, {
-          withIcon: Math.random() < 0.8,
+          withIcon: iconTextures.length > 0 && Math.random() < 0.8,
         });
       }
     };
-    void seed();
+
+    // Seed solids first so something always shows; icons attach when ready
+    seedAmbient();
+    void Promise.all(
+      ICON_SRCS.map((src) => loadTexture(src).catch(() => null)),
+    ).then((loaded) => {
+      if (disposed) return;
+      for (const tex of loaded) {
+        if (tex) iconTextures.push(tex);
+      }
+      // Upgrade a few existing bubbles with icons
+      let added = 0;
+      for (const b of bubbles) {
+        if (b.icon || b.bursting || iconTextures.length === 0) continue;
+        if (Math.random() > 0.75 && added > 3) continue;
+        const tex =
+          iconTextures[Math.floor(Math.random() * iconTextures.length)];
+        const iconSize = b.radius * 1.05;
+        const icon = new THREE.Mesh(
+          new THREE.PlaneGeometry(iconSize, iconSize),
+          new THREE.MeshBasicMaterial({
+            map: tex,
+            transparent: true,
+            opacity: isDark ? 0.92 : 0.88,
+            depthWrite: false,
+          }),
+        );
+        icon.position.z = 0.05;
+        b.group.add(icon);
+        b.icon = icon;
+        added += 1;
+      }
+    });
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
@@ -322,11 +335,7 @@ export default function GravityBackground() {
       const now = performance.now();
 
       if (hit) {
-        // Double-tap / double-click → boom
-        if (
-          lastTapBubble === hit &&
-          now - lastTapAt < 380
-        ) {
+        if (lastTapBubble === hit && now - lastTapAt < 380) {
           boom(hit);
           lastTapBubble = null;
           lastTapAt = 0;
@@ -335,7 +344,6 @@ export default function GravityBackground() {
         }
         lastTapBubble = hit;
         lastTapAt = now;
-
         grabbed = hit;
         grabPointerId = e.pointerId;
         hit.vx = 0;
@@ -355,7 +363,6 @@ export default function GravityBackground() {
         return;
       }
 
-      // Empty space: gentle impulse ripple + occasional new bubble
       lastTapBubble = null;
       for (const b of bubbles) {
         if (b.bursting) continue;
@@ -368,7 +375,11 @@ export default function GravityBackground() {
           b.vy += (dy / d) * force;
         }
       }
-      if (!prefersReduced && bubbles.length < maxBubbles && Math.random() < 0.55) {
+      if (
+        !prefersReduced &&
+        bubbles.length < maxBubbles &&
+        Math.random() < 0.55
+      ) {
         const rect = mount.getBoundingClientRect();
         spawnBubble(
           (e.clientX - rect.left) / rect.width,
@@ -380,7 +391,6 @@ export default function GravityBackground() {
 
     const onPointerMove = (e: PointerEvent) => {
       const { x, y } = clientToWorld(e.clientX, e.clientY);
-
       if (grabbed && grabPointerId === e.pointerId) {
         const now = performance.now();
         const dt = Math.max(8, now - lastPt);
@@ -395,7 +405,6 @@ export default function GravityBackground() {
         lastPt = now;
         return;
       }
-
       const hit = hitTest(x, y);
       if (hit !== hoverBubble) {
         hoverBubble = hit;
@@ -406,7 +415,6 @@ export default function GravityBackground() {
     const onPointerUp = (e: PointerEvent) => {
       if (grabPointerId !== e.pointerId) return;
       if (grabbed) {
-        // Throw with tracked velocity (clamped)
         const speed = Math.hypot(throwVx, throwVy);
         const max = 0.085;
         if (speed > max) {
@@ -416,7 +424,6 @@ export default function GravityBackground() {
         }
         grabbed.vx = throwVx;
         grabbed.vy = throwVy;
-        // Tiny upward lift feels natural after a flick
         if (Math.abs(grabbed.vy) < 0.004) grabbed.vy += 0.006;
         grabbed = null;
       }
@@ -434,13 +441,19 @@ export default function GravityBackground() {
     mount.addEventListener("pointermove", onPointerMove);
     mount.addEventListener("pointerup", onPointerUp);
     mount.addEventListener("pointercancel", onPointerUp);
+    removeListeners = () => {
+      mount.removeEventListener("pointerdown", onPointerDown);
+      mount.removeEventListener("pointermove", onPointerMove);
+      mount.removeEventListener("pointerup", onPointerUp);
+      mount.removeEventListener("pointercancel", onPointerUp);
+    };
 
     const animate = () => {
+      if (disposed) return;
       raf = requestAnimationFrame(animate);
       frame += 1;
       const bounds = worldBounds();
 
-      // Shards (boom debris)
       for (let i = shards.length - 1; i >= 0; i--) {
         const s = shards[i];
         s.life -= 0.028;
@@ -478,9 +491,7 @@ export default function GravityBackground() {
         }
 
         if (grabbed === b) {
-          // Held — soft breathe only
-          const pulse = 1 + Math.sin(frame * 0.08) * 0.03;
-          b.group.scale.setScalar(pulse);
+          b.group.scale.setScalar(1 + Math.sin(frame * 0.08) * 0.03);
           continue;
         }
 
@@ -512,10 +523,8 @@ export default function GravityBackground() {
           b.vx = -Math.abs(b.vx) * b.bounce;
         }
 
-        const pulse = 1 + Math.sin(frame * 0.028 + x * 6) * 0.035;
-        b.group.scale.setScalar(pulse);
+        b.group.scale.setScalar(1 + Math.sin(frame * 0.028 + x * 6) * 0.035);
 
-        // Rare ambient pop for idle bubbles
         if (
           !prefersReduced &&
           performance.now() - b.born > 8000 &&
@@ -525,7 +534,6 @@ export default function GravityBackground() {
         }
       }
 
-      // Soft bubble–bubble collisions
       for (let i = 0; i < bubbles.length; i++) {
         for (let j = i + 1; j < bubbles.length; j++) {
           const a = bubbles[i];
@@ -544,9 +552,7 @@ export default function GravityBackground() {
             a.group.position.y -= ny * overlap;
             b.group.position.x += nx * overlap;
             b.group.position.y += ny * overlap;
-            const dvx = b.vx - a.vx;
-            const dvy = b.vy - a.vy;
-            const impact = dvx * nx + dvy * ny;
+            const impact = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
             if (impact < 0) {
               const k = 0.88;
               a.vx += impact * nx * k;
@@ -569,22 +575,22 @@ export default function GravityBackground() {
       disposed = true;
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
-      mount.removeEventListener("pointerdown", onPointerDown);
-      mount.removeEventListener("pointermove", onPointerMove);
-      mount.removeEventListener("pointerup", onPointerUp);
-      mount.removeEventListener("pointercancel", onPointerUp);
+      removeListeners?.();
       for (const b of bubbles) disposeBubble(b);
       for (const s of shards) {
         scene.remove(s.mesh);
         s.mesh.geometry.dispose();
-        (s.mesh.material as THREE.Material).dispose();
+        const mat = s.mesh.material;
+        if (!Array.isArray(mat)) mat.dispose();
       }
       for (const tex of iconTextures) tex.dispose();
       renderer.dispose();
-      if (renderer.domElement.parentNode === mount) {
-        mount.removeChild(renderer.domElement);
-      }
+      if (canvas.parentNode === mount) mount.removeChild(canvas);
     };
+    } catch (err) {
+      console.error("GravityBackground init failed", err);
+      return;
+    }
   }, []);
 
   return (
