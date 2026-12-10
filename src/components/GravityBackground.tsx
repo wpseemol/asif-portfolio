@@ -57,14 +57,16 @@ const ICON_SRCS = [
 const GLASS_CLEAR = [0xf2f8fc, 0xe8f4fa, 0xdceef6, 0xf8fcfe, 0xe0f0f8];
 const GLASS_AMBER = [0xf0d4a8, 0xe8c89a, 0xd4b07a, 0xf5e0b8];
 
-const INITIAL_COUNT = 55;
-const TARGET_COUNT = 50;
-const MAX_COUNT = 60;
+/** On-screen population stays in this band (random each time, not fixed) */
+const POP_MIN = 20;
+const POP_MAX = 30;
+/** Headroom for click-spawn bursts above the display band */
+const MAX_COUNT = 40;
 const MAX_ICONS = ICON_SRCS.length;
 const MAX_DROPLETS = 96;
 const MAX_BLAST_RINGS = 12;
-const CLICK_SPAWN_MIN = 5;
-const CLICK_SPAWN_MAX = 10;
+const CLICK_SPAWN_MIN = 3;
+const CLICK_SPAWN_MAX = 6;
 const DRAG_THRESHOLD = 0.025;
 /** Staggered auto-pop lifetimes (ms) — slower cadence */
 const LIFE_MIN_MS = 12000;
@@ -74,6 +76,10 @@ const AUTO_BOOM_COOLDOWN_MS = 1100;
 
 function randomLifetimeMs() {
   return LIFE_MIN_MS + Math.random() * (LIFE_MAX_MS - LIFE_MIN_MS);
+}
+
+function randomPopCount() {
+  return POP_MIN + Math.floor(Math.random() * (POP_MAX - POP_MIN + 1));
 }
 
 function randomRadius() {
@@ -271,6 +277,10 @@ export default function GravityBackground() {
       let frame = 0;
       let lastAutoBoomAt = 0;
       let iconCount = 0;
+      // Random target in 20–30; re-rolls over time so it isn't always the same
+      let populationTarget = prefersReduced
+        ? Math.min(16, randomPopCount())
+        : randomPopCount();
       let pointerWX = 0;
       let pointerWY = 0;
       let prevPointerWX = 0;
@@ -701,10 +711,11 @@ export default function GravityBackground() {
         }
       };
 
-      const seed = prefersReduced ? 28 : INITIAL_COUNT;
+      // First paint: random 20–30 bubbles (not 50–60)
+      const seed = populationTarget;
       for (let i = 0; i < seed; i++) {
-        // Seed enough larger bubbles so every icon can fit
-        const forceLarge = i < MAX_ICONS;
+        // Prefer a few larger bubbles early so icons have hosts
+        const forceLarge = i < Math.min(8, seed);
         spawnBubble({
           nx: Math.random(),
           ny: 0.3 + Math.random() * 0.7,
@@ -901,14 +912,18 @@ export default function GravityBackground() {
           if (oldest) {
             boom(oldest);
             lastAutoBoomAt = now;
+            // Occasionally pick a new 20–30 target after a blast
+            if (Math.random() < 0.4) {
+              populationTarget = prefersReduced
+                ? Math.min(16, randomPopCount())
+                : randomPopCount();
+            }
           }
         }
 
-        // Keep population topped up — replacements fall in from the top
+        // When below target, create again from the top up to a random 20–30
         const living = aliveCount();
-        const target = prefersReduced ? 24 : TARGET_COUNT;
-        if (living < target && freeSlots.length > 0) {
-          // One at a time so the scene doesn't refill in a rush
+        if (living < populationTarget && freeSlots.length > 0) {
           spawnBubble({
             impulse: true,
             fromTop: true,
