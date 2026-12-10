@@ -335,8 +335,18 @@ a {
   box-sizing: border-box;
 }
 
-/* Photoshop / Photopea-style transparency checkerboard */
+/* Photopea-style: dark workspace; checkerboard only on the document */
 .vip-photoshop .demo-viewport {
+  background: #1e1e1e;
+  background-image: none;
+}
+
+.vip-photoshop .demo-canvas-pad {
+  background: #2b2b2b;
+}
+
+/* Transparency shows only on the image/document (blank or after Remove BG) */
+.vip-photoshop .demo-doc-canvas {
   background-color: #ffffff;
   background-image: repeating-conic-gradient(
     #c8c8c8 0% 25%,
@@ -344,10 +354,6 @@ a {
   );
   background-size: 16px 16px;
   background-position: 0 0;
-}
-
-.vip-photoshop .demo-canvas-pad {
-  background: #2b2b2b;
 }
 
 @keyframes demo-service-ad-from-right {

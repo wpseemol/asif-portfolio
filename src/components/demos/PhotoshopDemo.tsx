@@ -69,14 +69,32 @@ const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 8;
 const MAX_UNDO = 15;
 
-/** Crop presets per tool group */
-const CROP_PRESETS: Record<string, number> = {
-  crop: 0.72,
-  move: 0.85,
-  brush: 0.9,
-  eraser: 0.9,
-  eyedropper: 1,
-};
+/** Photopea-style crop systems */
+type CropSystem =
+  | "free"
+  | "fixed-ratio"
+  | "fixed-size"
+  | "original"
+  | "1:1"
+  | "4:3"
+  | "3:2"
+  | "16:9";
+
+const CROP_SYSTEM_OPTIONS: { id: CropSystem; label: string }[] = [
+  { id: "free", label: "Free" },
+  { id: "fixed-ratio", label: "Fixed Ratio" },
+  { id: "fixed-size", label: "Fixed Size" },
+  { id: "original", label: "Original Ratio" },
+  { id: "1:1", label: "1 : 1" },
+  { id: "4:3", label: "4 : 3" },
+  { id: "3:2", label: "3 : 2" },
+  { id: "16:9", label: "16 : 9" },
+];
+
+const CROP_SIZE_PRESETS = [
+  { id: "job", label: "Job 300×300", w: 300, h: 300 },
+  { id: "signature", label: "Sign 300×80", w: 300, h: 80 },
+] as const;
 
 type Props = {
   switcher?: { tab: DemoTab; onChange: (id: DemoTab) => void };
@@ -139,7 +157,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const [brushOpacity, setBrushOpacity] = useState(80);
   const [brushColor, setBrushColor] = useState("#31a8ff");
   const [sampleColor, setSampleColor] = useState("#31a8ff");
-  const [cropRatio, setCropRatio] = useState(0.72);
+  const [cropSystem, setCropSystem] = useState<CropSystem>("free");
+  /** Fixed Size / Fixed Ratio inputs (image pixels for Fixed Size) */
+  const [cropFixedW, setCropFixedW] = useState(300);
+  const [cropFixedH, setCropFixedH] = useState(300);
+  const cropSystemRef = useRef<CropSystem>("free");
+  const cropFixedRef = useRef({ w: 300, h: 300 });
   /** True after paint / bake so undo storage embeds pixels, not only stock id */
   const [rasterDirty, setRasterDirty] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
@@ -503,23 +526,95 @@ export default function PhotoshopDemo({ switcher }: Props) {
     return Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight, 1);
   }, []);
 
-  const makeAutoCrop = useCallback(
-    (img: HTMLImageElement, ratio = 0.72): CropRect => {
+  const getCropAspect = useCallback(
+    (
+      img: HTMLImageElement,
+      system: CropSystem,
+      fw: number,
+      fh: number,
+    ): number | null => {
+      if (system === "free") return null;
+      if (system === "original") {
+        return img.naturalWidth / Math.max(1, img.naturalHeight);
+      }
+      if (system === "fixed-size" || system === "fixed-ratio") {
+        return Math.max(1, fw) / Math.max(1, fh);
+      }
+      if (system === "1:1") return 1;
+      if (system === "4:3") return 4 / 3;
+      if (system === "3:2") return 3 / 2;
+      if (system === "16:9") return 16 / 9;
+      return null;
+    },
+    [],
+  );
+
+  const makeCropFromSystem = useCallback(
+    (
+      img: HTMLImageElement,
+      system: CropSystem = cropSystemRef.current,
+      fw = cropFixedRef.current.w,
+      fh = cropFixedRef.current.h,
+    ): CropRect => {
       const fit = getFitScale(img);
-      const w = Math.floor(img.naturalWidth * fit);
-      const h = Math.floor(img.naturalHeight * fit);
-      const r = Math.min(1, Math.max(0.4, ratio));
-      const cw = Math.max(24, Math.floor(w * r));
-      const ch = Math.max(24, Math.floor(h * r));
+      const canvasW = Math.max(1, Math.floor(img.naturalWidth * fit));
+      const canvasH = Math.max(1, Math.floor(img.naturalHeight * fit));
+
+      if (system === "fixed-size") {
+        let cw = Math.max(8, Math.round(fw * fit));
+        let ch = Math.max(8, Math.round(fh * fit));
+        // Fit inside document if preset is larger than the image
+        const scale = Math.min(1, canvasW / cw, canvasH / ch);
+        cw = Math.max(8, Math.floor(cw * scale));
+        ch = Math.max(8, Math.floor(ch * scale));
+        return {
+          x: Math.floor((canvasW - cw) / 2),
+          y: Math.floor((canvasH - ch) / 2),
+          w: cw,
+          h: ch,
+        };
+      }
+
+      const aspect = getCropAspect(img, system, fw, fh);
+      const cover = 0.72;
+      let cw: number;
+      let ch: number;
+      if (aspect == null) {
+        cw = Math.max(24, Math.floor(canvasW * cover));
+        ch = Math.max(24, Math.floor(canvasH * cover));
+      } else if (canvasW / canvasH > aspect) {
+        ch = Math.max(24, Math.floor(canvasH * cover));
+        cw = Math.max(24, Math.floor(ch * aspect));
+        if (cw > canvasW) {
+          cw = canvasW;
+          ch = Math.max(24, Math.floor(cw / aspect));
+        }
+      } else {
+        cw = Math.max(24, Math.floor(canvasW * cover));
+        ch = Math.max(24, Math.floor(cw / aspect));
+        if (ch > canvasH) {
+          ch = canvasH;
+          cw = Math.max(24, Math.floor(ch * aspect));
+        }
+      }
+
       return {
-        x: Math.floor((w - cw) / 2),
-        y: Math.floor((h - ch) / 2),
+        x: Math.floor((canvasW - cw) / 2),
+        y: Math.floor((canvasH - ch) / 2),
         w: cw,
         h: ch,
       };
     },
-    [getFitScale],
+    [getCropAspect, getFitScale],
   );
+
+  useEffect(() => {
+    cropSystemRef.current = cropSystem;
+  }, [cropSystem]);
+
+  useEffect(() => {
+    cropFixedRef.current = { w: cropFixedW, h: cropFixedH };
+  }, [cropFixedW, cropFixedH]);
 
   const paintTextLayer = useCallback(
     (
@@ -599,7 +694,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     // Crop overlay only while Crop tool is active (not Move / Hand / etc.)
     if (crop && !cropped && tool === "crop") {
       ctx.save();
-      ctx.fillStyle = "rgba(0, 16, 32, 0.58)";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
       ctx.fillRect(0, 0, w, h);
       ctx.clearRect(crop.x, crop.y, crop.w, crop.h);
       ctx.beginPath();
@@ -611,19 +706,57 @@ export default function PhotoshopDemo({ switcher }: Props) {
       }
       paintTextLayer(ctx, textLayer, { skipFill: false, box: false });
       ctx.restore();
-      ctx.strokeStyle = "#31a8ff";
-      ctx.lineWidth = Math.max(1, 2 / zoomRef.current);
-      ctx.strokeRect(crop.x + 1, crop.y + 1, crop.w - 2, crop.h - 2);
-      ctx.fillStyle = "#31a8ff";
-      const handle = Math.max(4, 8 / zoomRef.current);
-      for (const [hx, hy] of [
+
+      // Rule-of-thirds guides (Photopea-style)
+      ctx.save();
+      ctx.strokeStyle = "rgba(49, 168, 255, 0.55)";
+      ctx.lineWidth = Math.max(1, 1 / zoomRef.current);
+      for (let i = 1; i <= 2; i += 1) {
+        const gx = crop.x + (crop.w * i) / 3;
+        const gy = crop.y + (crop.h * i) / 3;
+        ctx.beginPath();
+        ctx.moveTo(gx, crop.y);
+        ctx.lineTo(gx, crop.y + crop.h);
+        ctx.moveTo(crop.x, gy);
+        ctx.lineTo(crop.x + crop.w, gy);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = Math.max(1, 1.5 / zoomRef.current);
+      ctx.strokeRect(crop.x + 0.5, crop.y + 0.5, crop.w - 1, crop.h - 1);
+      ctx.fillStyle = "#ffffff";
+      const handle = Math.max(4, 7 / zoomRef.current);
+      const handles: [number, number][] = [
         [crop.x, crop.y],
+        [crop.x + crop.w / 2, crop.y],
         [crop.x + crop.w, crop.y],
+        [crop.x, crop.y + crop.h / 2],
+        [crop.x + crop.w, crop.y + crop.h / 2],
         [crop.x, crop.y + crop.h],
+        [crop.x + crop.w / 2, crop.y + crop.h],
         [crop.x + crop.w, crop.y + crop.h],
-      ] as const) {
+      ];
+      for (const [hx, hy] of handles) {
         ctx.fillRect(hx - handle / 2, hy - handle / 2, handle, handle);
       }
+
+      // Live size readout (image pixels)
+      const fit = fitScaleRef.current || 1;
+      const iw = Math.max(1, Math.round(crop.w / fit));
+      const ih = Math.max(1, Math.round(crop.h / fit));
+      ctx.save();
+      ctx.font = `${Math.max(10, 11 / zoomRef.current)}px sans-serif`;
+      ctx.fillStyle = "rgba(0,0,0,0.7)";
+      const label = `W: ${iw} px  H: ${ih} px`;
+      const tw = ctx.measureText(label).width + 10;
+      const lx = Math.min(w - tw - 4, crop.x + crop.w + 8);
+      const ly = Math.max(14, crop.y + 14);
+      ctx.fillRect(lx, ly - 12, tw, 16);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(label, lx + 5, ly);
+      ctx.restore();
     }
   }, [crop, cropped, paintBase, paintTextLayer, getFitScale, textLayer, tool]);
 
@@ -1180,7 +1313,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     let activeCrop = crop;
     if (!activeCrop && sourceRef.current) {
       setCropped(false);
-      activeCrop = makeAutoCrop(sourceRef.current, CROP_PRESETS.crop ?? 0.72);
+      activeCrop = makeCropFromSystem(sourceRef.current);
       setCrop(activeCrop);
     }
     if (!activeCrop) return;
@@ -1192,8 +1325,15 @@ export default function PhotoshopDemo({ switcher }: Props) {
       x <= activeCrop.x + activeCrop.w &&
       y >= activeCrop.y &&
       y <= activeCrop.y + activeCrop.h;
+    // Fixed Size: move frame only (size locked to W×H)
+    const mode =
+      cropSystemRef.current === "fixed-size"
+        ? "move"
+        : inside
+          ? "move"
+          : "draw";
     dragRef.current = {
-      mode: inside ? "move" : "draw",
+      mode,
       startX: x,
       startY: y,
       origin: { ...activeCrop },
@@ -1249,16 +1389,38 @@ export default function PhotoshopDemo({ switcher }: Props) {
         ),
       });
     } else {
-      const x0 = Math.min(drag.startX, x);
-      const y0 = Math.min(drag.startY, y);
-      const w = Math.abs(x - drag.startX);
-      const h = Math.abs(y - drag.startY);
+      const img = sourceRef.current;
+      let x0 = Math.min(drag.startX, x);
+      let y0 = Math.min(drag.startY, y);
+      let w = Math.abs(x - drag.startX);
+      let h = Math.abs(y - drag.startY);
+      const aspect = img
+        ? getCropAspect(
+            img,
+            cropSystemRef.current,
+            cropFixedRef.current.w,
+            cropFixedRef.current.h,
+          )
+        : null;
+      if (aspect != null && w > 8 && h > 8) {
+        if (w / h > aspect) {
+          w = h * aspect;
+        } else {
+          h = w / aspect;
+        }
+        if (x >= drag.startX) x0 = drag.startX;
+        else x0 = drag.startX - w;
+        if (y >= drag.startY) y0 = drag.startY;
+        else y0 = drag.startY - h;
+      }
       if (w > 8 && h > 8) {
+        const nx = Math.max(0, x0);
+        const ny = Math.max(0, y0);
         setCrop({
-          x: Math.max(0, x0),
-          y: Math.max(0, y0),
-          w: Math.min(canvas.width - Math.max(0, x0), w),
-          h: Math.min(canvas.height - Math.max(0, y0), h),
+          x: nx,
+          y: ny,
+          w: Math.min(canvas.width - nx, w),
+          h: Math.min(canvas.height - ny, h),
         });
       }
     }
@@ -1434,10 +1596,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
     if (id === "crop") {
       if (img) {
         setCropped(false);
-        const ratio = cropRatio || CROP_PRESETS.crop || 0.72;
-        setCrop(makeAutoCrop(img, ratio));
+        setCrop(makeCropFromSystem(img));
       }
-      setHint("Crop ✓ · settings on the right · Apply when ready");
+      setHint("Crop ✓ · Free / Ratio / Fixed Size on the right · Apply when ready");
     } else if (id === "move") {
       setHint("Move ✓ · drag to reposition · options on the right");
     } else if (id === "pan") {
@@ -1846,7 +2007,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
           <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_220px]">
             <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-[#2b2b2b] p-2 md:p-3">
               {allMinimized || activeDoc?.minimized ? (
-                <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-white/10 text-center [background-color:#fff] [background-image:repeating-conic-gradient(#c8c8c8_0%_25%,#ffffff_0%_50%)] [background-size:16px_16px]">
+                <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-white/10 bg-[#1e1e1e] text-center">
                   <p className="rounded-sm bg-black/55 px-3 py-1.5 text-sm text-white/85">
                     Document minimized
                   </p>
@@ -1872,7 +2033,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
               ) : (
                 <div
                   ref={viewportRef}
-                  className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 [background-color:#fff] [background-image:repeating-conic-gradient(#c8c8c8_0%_25%,#ffffff_0%_50%)] [background-size:16px_16px] ${zoomCursorClass} ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
+                  className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 bg-[#1e1e1e] ${zoomCursorClass} ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
                   onPointerEnter={() => {
                     hoverRef.current = true;
                   }}
@@ -1892,7 +2053,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
                   >
                     <canvas
                       ref={canvasRef}
-                      className="block max-w-none touch-none"
+                      className="demo-doc-canvas block max-w-none touch-none"
                     />
                     {tool === "type" && textLayer.active && hasImage ? (
                       <div
@@ -2179,37 +2340,160 @@ export default function PhotoshopDemo({ switcher }: Props) {
                   {tool === "crop" ? (
                     <div className="space-y-3">
                       <p className="text-[11px] uppercase tracking-[0.18em] text-white/55">
-                        Crop size
+                        Crop system
                       </p>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {[
-                          { label: "Loose", r: 0.9 },
-                          { label: "Medium", r: 0.72 },
-                          { label: "Tight", r: 0.55 },
-                        ].map((opt) => (
+                      <label className="block text-[10px] uppercase tracking-[0.14em] text-white/40">
+                        Mode
+                        <select
+                          value={cropSystem}
+                          onChange={(e) => {
+                            const next = e.target.value as CropSystem;
+                            setCropSystem(next);
+                            cropSystemRef.current = next;
+                            const img = sourceRef.current;
+                            if (img) {
+                              setCropped(false);
+                              setCrop(makeCropFromSystem(img, next));
+                            }
+                          }}
+                          className="mt-1.5 w-full border border-white/15 bg-[#0a1520] px-2 py-1.5 text-[11px] text-white outline-none focus:border-[#31a8ff]/60"
+                        >
+                          {CROP_SYSTEM_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <div className="flex items-end gap-2">
+                        <label className="min-w-0 flex-1 text-[10px] uppercase tracking-[0.14em] text-white/40">
+                          W
+                          <input
+                            type="number"
+                            min={1}
+                            max={8000}
+                            value={cropFixedW}
+                            onChange={(e) => {
+                              const w = Math.max(
+                                1,
+                                Number(e.target.value) || 1,
+                              );
+                              setCropFixedW(w);
+                              cropFixedRef.current = {
+                                ...cropFixedRef.current,
+                                w,
+                              };
+                              if (
+                                cropSystem === "fixed-size" ||
+                                cropSystem === "fixed-ratio"
+                              ) {
+                                const img = sourceRef.current;
+                                if (img) {
+                                  setCropped(false);
+                                  setCrop(
+                                    makeCropFromSystem(
+                                      img,
+                                      cropSystem,
+                                      w,
+                                      cropFixedH,
+                                    ),
+                                  );
+                                }
+                              }
+                            }}
+                            className="mt-1 w-full border border-white/15 bg-[#0a1520] px-2 py-1.5 font-mono text-[11px] text-white outline-none focus:border-[#31a8ff]/60"
+                          />
+                        </label>
+                        <label className="min-w-0 flex-1 text-[10px] uppercase tracking-[0.14em] text-white/40">
+                          H
+                          <input
+                            type="number"
+                            min={1}
+                            max={8000}
+                            value={cropFixedH}
+                            onChange={(e) => {
+                              const h = Math.max(
+                                1,
+                                Number(e.target.value) || 1,
+                              );
+                              setCropFixedH(h);
+                              cropFixedRef.current = {
+                                ...cropFixedRef.current,
+                                h,
+                              };
+                              if (
+                                cropSystem === "fixed-size" ||
+                                cropSystem === "fixed-ratio"
+                              ) {
+                                const img = sourceRef.current;
+                                if (img) {
+                                  setCropped(false);
+                                  setCrop(
+                                    makeCropFromSystem(
+                                      img,
+                                      cropSystem,
+                                      cropFixedW,
+                                      h,
+                                    ),
+                                  );
+                                }
+                              }
+                            }}
+                            className="mt-1 w-full border border-white/15 bg-[#0a1520] px-2 py-1.5 font-mono text-[11px] text-white outline-none focus:border-[#31a8ff]/60"
+                          />
+                        </label>
+                      </div>
+
+                      <p className="text-[10px] uppercase tracking-[0.14em] text-white/40">
+                        Image size
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {CROP_SIZE_PRESETS.map((preset) => (
                           <button
-                            key={opt.label}
+                            key={preset.id}
                             type="button"
                             onClick={() => {
-                              setCropRatio(opt.r);
+                              setCropSystem("fixed-size");
+                              cropSystemRef.current = "fixed-size";
+                              setCropFixedW(preset.w);
+                              setCropFixedH(preset.h);
+                              cropFixedRef.current = {
+                                w: preset.w,
+                                h: preset.h,
+                              };
                               const img = sourceRef.current;
                               if (img) {
                                 setCropped(false);
-                                setCrop(makeAutoCrop(img, opt.r));
+                                setCrop(
+                                  makeCropFromSystem(
+                                    img,
+                                    "fixed-size",
+                                    preset.w,
+                                    preset.h,
+                                  ),
+                                );
                               }
+                              setHint(
+                                `Fixed Size ${preset.w}×${preset.h} · ${preset.label}`,
+                              );
                             }}
-                            className={`px-1 py-1.5 text-[10px] uppercase tracking-wide ${
-                              Math.abs(cropRatio - opt.r) < 0.01
+                            className={`px-2 py-1.5 text-[10px] tracking-wide ${
+                              cropSystem === "fixed-size" &&
+                              cropFixedW === preset.w &&
+                              cropFixedH === preset.h
                                 ? "bg-[#31a8ff] text-[#041018]"
-                                : "border border-white/15 text-white/75"
+                                : "border border-white/15 text-white/75 hover:border-white/35"
                             }`}
                           >
-                            {opt.label}
+                            {preset.label}
                           </button>
                         ))}
                       </div>
+
                       <p className="text-[10px] text-white/45">
-                        Drag the frame · Apply crop in the top bar
+                        Drag frame · Fixed Size locks W×H · Apply crop in the top
+                        bar
                       </p>
                     </div>
                   ) : null}
