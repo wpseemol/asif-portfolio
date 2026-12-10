@@ -74,6 +74,18 @@ html.dark {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-body);
+  --animate-demo-service-ad: demo-service-ad-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes demo-service-ad-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
 }
 
 html {

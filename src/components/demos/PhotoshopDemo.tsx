@@ -1844,9 +1844,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
             onSelect={selectTool}
           />
           <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_220px]">
-            <div className="demo-canvas-pad relative flex min-h-0 flex-col p-2 md:p-3">
+            <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-[#2b2b2b] p-2 md:p-3">
               {allMinimized || activeDoc?.minimized ? (
-                <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-white/10 text-center">
+                <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-white/10 text-center [background-color:#fff] [background-image:repeating-conic-gradient(#c8c8c8_0%_25%,#ffffff_0%_50%)] [background-size:16px_16px]">
                   <p className="rounded-sm bg-black/55 px-3 py-1.5 text-sm text-white/85">
                     Document minimized
                   </p>
@@ -1872,7 +1872,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
               ) : (
                 <div
                   ref={viewportRef}
-                  className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 ${zoomCursorClass} ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
+                  className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 [background-color:#fff] [background-image:repeating-conic-gradient(#c8c8c8_0%_25%,#ffffff_0%_50%)] [background-size:16px_16px] ${zoomCursorClass} ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
                   onPointerEnter={() => {
                     hoverRef.current = true;
                   }}
