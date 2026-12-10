@@ -2,7 +2,7 @@
 
 Interactive portfolio for **graphic design**, **video editing**, and **content creation**. Visitors can try Photoshop-, Illustrator-, and Premiere-style demos in the browser, then explore services and get in touch.
 
-![Photoshop interactive demo — crop, grade, Remove BG, and rotating service ads](./public/images/photoshop-demo-preview.png)
+![Photoshop interactive demo — crop, grade, Remove BG, and rotating service ads](./public/images/readme-demo-preview.png)
 
 ## What this project does
 

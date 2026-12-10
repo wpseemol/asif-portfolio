@@ -26,7 +26,9 @@
 
 # local media (kept on disk, not in git)
 /public/icons/
-/public/images/
+/public/images/*
+# Keep README markdown image in git
+!/public/images/readme-demo-preview.png
 
 # debug
 npm-debug.log*
