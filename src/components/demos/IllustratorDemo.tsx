@@ -269,8 +269,14 @@ export default function IllustratorDemo({ switcher }: Props) {
     return clean.slice(0, 2).toUpperCase();
   }, [text]);
 
-  const brandLabel = (text || "BRAND").toUpperCase().slice(0, 12);
-  const tagLabel = (tagline || "STUDIO").toUpperCase().slice(0, 16);
+  const brandLabel = text.trim()
+    ? text.toUpperCase().slice(0, 12)
+    : "";
+  const tagLabel = tagline.trim()
+    ? tagline.toUpperCase().slice(0, 16)
+    : "";
+  const displayBrand = brandLabel || "BRAND";
+  const displayTag = tagLabel || "STUDIO";
   const zoomPercent = Math.round(zoom * 100);
 
   const downloadSvg = () => {
