@@ -12,8 +12,31 @@ import {
 import DemoToolRail, {
   illustratorToolGroups,
 } from "@/components/demos/DemoToolRail";
+import { useEditorHistory } from "@/hooks/useEditorHistory";
 import { useZoomPan } from "@/hooks/useZoomPan";
 import { downloadDataUrl, stockIcons } from "@/lib/demo-assets";
+
+type AiSnap = {
+  text: string;
+  tagline: string;
+  icon: string;
+  color: string;
+  layout: "badge" | "horizontal" | "stacked";
+  showIcon: boolean;
+  showText: boolean;
+  objectOffset: { x: number; y: number };
+};
+
+const AI_INITIAL: AiSnap = {
+  text: "ASIF",
+  tagline: "CREATIVE",
+  icon: "spark",
+  color: "#ff9a00",
+  layout: "badge",
+  showIcon: true,
+  showText: true,
+  objectOffset: { x: 0, y: 0 },
+};
 
 const brandColors = [
   "#ff9a00",
@@ -154,16 +177,43 @@ export default function IllustratorDemo({ switcher }: Props) {
     isSpace,
   } = useZoomPan(true);
 
-  const [text, setText] = useState("ASIF");
-  const [tagline, setTagline] = useState("CREATIVE");
-  const [icon, setIcon] = useState<string>("spark");
-  const [color, setColor] = useState("#ff9a00");
-  const [layout, setLayout] = useState<"badge" | "horizontal" | "stacked">(
-    "badge",
-  );
-  const [showIcon, setShowIcon] = useState(true);
-  const [showText, setShowText] = useState(true);
-  const [objectOffset, setObjectOffset] = useState({ x: 0, y: 0 });
+  const {
+    state: art,
+    commit,
+    replace,
+    checkpoint,
+    undo,
+    canUndo,
+  } = useEditorHistory<AiSnap>({
+    key: "illustrator-v1",
+    initial: AI_INITIAL,
+  });
+
+  const {
+    text,
+    tagline,
+    icon,
+    color,
+    layout,
+    showIcon,
+    showText,
+    objectOffset,
+  } = art;
+
+  const setText = (v: string) => commit({ ...art, text: v });
+  const setTagline = (v: string) => commit({ ...art, tagline: v });
+  const setIcon = (v: string) => commit({ ...art, icon: v });
+  const setColor = (v: string) => commit({ ...art, color: v });
+  const setLayout = (v: AiSnap["layout"]) => commit({ ...art, layout: v });
+  const setShowIcon = (v: boolean) => commit({ ...art, showIcon: v });
+  const setShowText = (v: boolean) => commit({ ...art, showText: v });
+  const setObjectOffset = (
+    v: { x: number; y: number } | ((p: { x: number; y: number }) => { x: number; y: number }),
+  ) => {
+    const next = typeof v === "function" ? v(art.objectOffset) : v;
+    replace({ ...art, objectOffset: next });
+  };
+
   const [tool, setTool] = useState("select");
   const objectDrag = useRef<{
     active: boolean;
@@ -171,6 +221,7 @@ export default function IllustratorDemo({ switcher }: Props) {
     startY: number;
     origin: { x: number; y: number };
   }>({ active: false, startX: 0, startY: 0, origin: { x: 0, y: 0 } });
+  const dragCommitted = useRef(false);
 
   const initials = useMemo(() => {
     const clean = text.trim() || "A";
@@ -244,6 +295,8 @@ export default function IllustratorDemo({ switcher }: Props) {
       tool === "rect" ||
       tool === "ellipse"
     ) {
+      checkpoint();
+      dragCommitted.current = true;
       objectDrag.current = {
         active: true,
         startX: e.clientX,
@@ -270,6 +323,10 @@ export default function IllustratorDemo({ switcher }: Props) {
 
   const onPointerUp = () => {
     endPan();
+    if (objectDrag.current.active && dragCommitted.current) {
+      // final position already in replace; commit once so undo returns to pre-drag
+      dragCommitted.current = false;
+    }
     objectDrag.current.active = false;
   };
 
@@ -297,6 +354,14 @@ export default function IllustratorDemo({ switcher }: Props) {
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <MagneticButton
+            onClick={() => undo()}
+            disabled={!canUndo}
+            variant="stroke"
+            className="px-3 py-2 text-xs tracking-wide"
+          >
+            Undo
+          </MagneticButton>
           <div className="flex items-center gap-1 rounded-sm border border-white/10 bg-black/30 p-1">
             <button
               type="button"

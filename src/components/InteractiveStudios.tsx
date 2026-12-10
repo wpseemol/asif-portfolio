@@ -9,6 +9,8 @@ import PhotoshopDemo from "./demos/PhotoshopDemo";
 import PremiereDemo from "./demos/PremiereDemo";
 
 const EDGE = 10; // visible breathing room L/R/bottom around full editor
+/** Bootstrap-like wide container (~xxl / 1280) for the editor shell */
+const CONTAINER_W = 1280;
 
 const tabCopy: Record<DemoTab, string> = {
   photoshop: "Crop, grade, basic BG remove — then download",
@@ -31,11 +33,13 @@ function fullH() {
 }
 
 function compactW() {
-  return Math.min(window.innerWidth - EDGE * 2 - 24, 880);
+  // Start at Bootstrap-style container width (1280), not a narrow card
+  return Math.min(window.innerWidth - EDGE * 2, CONTAINER_W);
 }
 
 function fullW() {
-  return Math.max(300, window.innerWidth - EDGE * 2);
+  // Expand toward viewport but never wider than available width
+  return Math.max(300, Math.min(window.innerWidth - EDGE * 2, window.innerWidth - EDGE * 2));
 }
 
 export default function InteractiveStudios() {
@@ -205,7 +209,7 @@ export default function InteractiveStudios() {
       ref={rootRef}
       className="studio-section scroll-mt-24 overflow-x-clip border-t border-[var(--border)] bg-[var(--bg-elevated)] pt-20 md:pt-28"
     >
-      <div className="mx-auto max-w-6xl px-6 md:px-8">
+      <div className="mx-auto max-w-[1280px] px-6 md:px-8">
         <div data-studio-intro className="max-w-2xl">
           <p className="text-xs uppercase tracking-[0.28em] text-[var(--sage-bright)]">
             Free interactive demos
@@ -228,8 +232,8 @@ export default function InteractiveStudios() {
       >
         <div
           ref={frameRef}
-          className="studio-frame w-full max-w-[880px] will-change-[width,transform]"
-          style={{ width: "min(880px, calc(100% - 20px))" }}
+          className="studio-frame w-full max-w-[1280px] will-change-[width,transform]"
+          style={{ width: "min(1280px, calc(100% - 20px))" }}
         >
           <p
             ref={badgeRef}

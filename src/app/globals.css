@@ -264,6 +264,8 @@ a {
 
 .studio-frame {
   margin-inline: auto;
+  width: min(1280px, calc(100% - 20px));
+  max-width: 1280px;
 }
 
 .demo-viewport {

@@ -13,6 +13,7 @@ import {
 import DemoToolRail, {
   premiereToolGroups,
 } from "@/components/demos/DemoToolRail";
+import { useEditorHistory } from "@/hooks/useEditorHistory";
 import { downloadDataUrl, stockVideo } from "@/lib/demo-assets";
 
 const clips = [
@@ -33,8 +34,22 @@ export default function PremiereDemo({ switcher }: Props) {
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(12);
-  const [filter, setFilter] = useState<"none" | "cool" | "warm" | "mono">("cool");
-  const [tool, setTool] = useState("select");
+  const {
+    state: edit,
+    commit,
+    undo,
+    canUndo,
+  } = useEditorHistory<{
+    filter: "none" | "cool" | "warm" | "mono";
+    tool: string;
+  }>({
+    key: "premiere-v1",
+    initial: { filter: "cool", tool: "select" },
+  });
+  const filter = edit.filter;
+  const tool = edit.tool;
+  const setFilter = (f: typeof filter) => commit({ ...edit, filter: f });
+  const setTool = (t: string) => commit({ ...edit, tool: t });
 
   useEffect(() => {
     const video = videoRef.current;
@@ -173,6 +188,14 @@ export default function PremiereDemo({ switcher }: Props) {
             {formatTime(time)} / {formatTime(duration)}
           </span>
           <MagneticButton
+            onClick={() => undo()}
+            disabled={!canUndo}
+            variant="stroke"
+            className="px-3 py-2 text-xs tracking-wide"
+          >
+            Undo
+          </MagneticButton>
+          <MagneticButton
             onClick={toggle}
             variant="fill"
             className="px-4 py-2 text-xs font-medium tracking-wide"
@@ -198,7 +221,7 @@ export default function PremiereDemo({ switcher }: Props) {
             groups={premiereToolGroups}
             active={tool}
             onSelect={(id) => {
-              setTool(id);
+              if (id !== tool) setTool(id);
               if (id === "razor") {
                 videoRef.current?.pause();
                 setPlaying(false);

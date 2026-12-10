@@ -15,11 +15,28 @@ import DemoToolRail, {
 import { downloadDataUrl, stockPhotos } from "@/lib/demo-assets";
 import { photoPalettes } from "@/lib/demo-palettes";
 import { removeBackgroundBasic } from "@/lib/bg-remove";
+import { readDemoStorage, writeDemoStorage } from "@/lib/demo-storage";
 
 type CropRect = { x: number; y: number; w: number; h: number };
 
+type PsSnap = {
+  imageDataUrl: string;
+  stockId: string;
+  paletteId: string;
+  brightness: number;
+  contrast: number;
+  crop: CropRect | null;
+  cropped: boolean;
+  bgRemoved: boolean;
+  zoom: number;
+  pan: { x: number; y: number };
+  tool: string;
+};
+
+const PS_STORAGE_KEY = "photoshop-v1";
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 8;
+const MAX_UNDO = 15;
 
 /** Crop presets per tool group */
 const CROP_PRESETS: Record<string, number> = {
@@ -73,6 +90,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
   );
   const [bgRemoved, setBgRemoved] = useState(false);
   const [tool, setTool] = useState("move");
+  const [canUndo, setCanUndo] = useState(false);
+  const historyRef = useRef<PsSnap[]>([]);
+  const restoredRef = useRef(false);
 
   useEffect(() => {
     zoomRef.current = zoom;
@@ -80,6 +100,143 @@ export default function PhotoshopDemo({ switcher }: Props) {
   useEffect(() => {
     panRef.current = pan;
   }, [pan]);
+
+  const captureSnap = useCallback((): PsSnap | null => {
+    const img = sourceRef.current;
+    if (!img) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, img.naturalWidth);
+    canvas.height = Math.max(1, img.naturalHeight);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0);
+    let imageDataUrl = "";
+    try {
+      imageDataUrl = canvas.toDataURL(
+        bgRemoved ? "image/png" : "image/jpeg",
+        0.82,
+      );
+    } catch {
+      return null;
+    }
+    return {
+      imageDataUrl,
+      stockId: activeStock,
+      paletteId,
+      brightness,
+      contrast,
+      crop,
+      cropped,
+      bgRemoved,
+      zoom: zoomRef.current,
+      pan: { ...panRef.current },
+      tool,
+    };
+  }, [
+    activeStock,
+    bgRemoved,
+    brightness,
+    contrast,
+    crop,
+    cropped,
+    paletteId,
+    tool,
+  ]);
+
+  const persistHistory = useCallback((present: PsSnap | null, past: PsSnap[]) => {
+    if (!present) return;
+    writeDemoStorage(PS_STORAGE_KEY, {
+      present,
+      past: past.slice(-MAX_UNDO),
+    });
+  }, []);
+
+  const pushHistory = useCallback(() => {
+    const snap = captureSnap();
+    if (!snap) return;
+    const past = [...historyRef.current, snap].slice(-MAX_UNDO);
+    historyRef.current = past;
+    setCanUndo(past.length > 0);
+    persistHistory(snap, past);
+  }, [captureSnap, persistHistory]);
+
+  const applySnap = useCallback(
+    (snap: PsSnap) => {
+      const img = new Image();
+      img.onload = () => {
+        sourceRef.current = img;
+        setHasImage(true);
+        setActiveStock(snap.stockId);
+        setPaletteId(snap.paletteId);
+        setBrightness(snap.brightness);
+        setContrast(snap.contrast);
+        setCrop(snap.crop);
+        setCropped(snap.cropped);
+        setBgRemoved(snap.bgRemoved);
+        setZoom(snap.zoom);
+        setPan(snap.pan);
+        setTool(snap.tool);
+        setHint("Undo · edit restored from history");
+      };
+      img.src = snap.imageDataUrl;
+    },
+    [],
+  );
+
+  const undoEdit = useCallback(() => {
+    const past = historyRef.current;
+    if (past.length === 0) return;
+    const previous = past[past.length - 1];
+    const nextPast = past.slice(0, -1);
+    historyRef.current = nextPast;
+    setCanUndo(nextPast.length > 0);
+    applySnap(previous);
+    persistHistory(previous, nextPast);
+  }, [applySnap, persistHistory]);
+
+  // Keep latest present in storage when image ready
+  useEffect(() => {
+    if (!hasImage || !sourceRef.current || !restoredRef.current) return;
+    const t = window.setTimeout(() => {
+      const snap = captureSnap();
+      if (snap) persistHistory(snap, historyRef.current);
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [
+    hasImage,
+    paletteId,
+    brightness,
+    contrast,
+    crop,
+    cropped,
+    bgRemoved,
+    tool,
+    zoom,
+    pan,
+    captureSnap,
+    persistHistory,
+  ]);
+
+  // Ctrl+Z undo
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.isContentEditable)
+      ) {
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        undoEdit();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undoEdit]);
 
   const paintBase = useCallback(
     (ctx: CanvasRenderingContext2D, w: number, h: number) => {
@@ -266,7 +423,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
     [getFitScale],
   );
 
-  const loadFromSrc = (src: string, stockId?: string) => {
+  const loadFromSrc = (src: string, stockId?: string, opts?: { skipHistory?: boolean }) => {
+    if (!opts?.skipHistory && sourceRef.current) pushHistory();
     const img = new Image();
     const apply = () => {
       sourceRef.current = img;
@@ -287,7 +445,21 @@ export default function PhotoshopDemo({ switcher }: Props) {
   };
 
   useEffect(() => {
-    loadFromSrc(stockPhotos[0].src, stockPhotos[0].id);
+    if (restoredRef.current) return;
+    restoredRef.current = true;
+    const saved = readDemoStorage<{ present: PsSnap; past: PsSnap[] }>(
+      PS_STORAGE_KEY,
+    );
+    if (saved?.present?.imageDataUrl) {
+      historyRef.current = Array.isArray(saved.past)
+        ? saved.past.slice(-MAX_UNDO)
+        : [];
+      setCanUndo(historyRef.current.length > 0);
+      applySnap(saved.present);
+      setHint("Restored last edit from browser storage · Ctrl+Z to undo");
+      return;
+    }
+    loadFromSrc(stockPhotos[0].src, stockPhotos[0].id, { skipHistory: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -309,6 +481,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setHint("Please upload an image file");
       return;
     }
+    if (sourceRef.current) pushHistory();
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -319,7 +492,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setActiveStock("");
       initImageView(img);
       setTool("move");
-      setHint("Uploaded — fitted & centered");
+      setHint("Uploaded — fitted & centered · Ctrl+Z undo");
       URL.revokeObjectURL(url);
     };
     img.src = url;
@@ -517,13 +690,20 @@ export default function PhotoshopDemo({ switcher }: Props) {
   };
 
   const onPointerUp = () => {
+    const mode = dragRef.current.mode;
     dragRef.current.mode = null;
+    // Commit crop / move into undo + storage when gesture ends
+    if (mode === "draw" || mode === "move" || mode === "pan") {
+      const snap = captureSnap();
+      if (snap) persistHistory(snap, historyRef.current);
+    }
   };
 
   const applyCrop = () => {
     const canvas = canvasRef.current;
     const img = sourceRef.current;
     if (!canvas || !img || !crop) return;
+    pushHistory();
     const sx = (crop.x / canvas.width) * img.naturalWidth;
     const sy = (crop.y / canvas.height) * img.naturalHeight;
     const sw = (crop.w / canvas.width) * img.naturalWidth;
@@ -540,7 +720,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setCrop(null);
       setCropped(true);
       fitView();
-      setHint("Cropped — fitted & centered");
+      setHint("Cropped — Ctrl+Z to undo");
     };
     croppedImg.src = out.toDataURL("image/png");
   };
@@ -564,6 +744,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const removeBg = () => {
     const img = sourceRef.current;
     if (!img) return;
+    pushHistory();
     const cutout = removeBackgroundBasic(img, 52);
     const next = new Image();
     next.onload = () => {
@@ -571,7 +752,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setBgRemoved(true);
       setCropped(false);
       initImageView(next);
-      setHint("Basic BG removed — fitted & centered");
+      setHint("Basic BG removed — Ctrl+Z to undo");
       draw();
     };
     next.src = cutout.toDataURL("image/png");
@@ -633,6 +814,14 @@ export default function PhotoshopDemo({ switcher }: Props) {
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
+          <MagneticButton
+            onClick={undoEdit}
+            disabled={!canUndo}
+            variant="stroke"
+            className="px-3 py-2 text-xs tracking-wide"
+          >
+            Undo
+          </MagneticButton>
           <MagneticButton
             onClick={() => fileRef.current?.click()}
             variant="fill"
@@ -808,15 +997,18 @@ export default function PhotoshopDemo({ switcher }: Props) {
                 <ul className="mt-3 space-y-2">
                   {photoPalettes.map((palette) => (
                     <li key={palette.id}>
-                      <button
-                        type="button"
-                        onClick={() => setPaletteId(palette.id)}
-                        className={`w-full border px-3 py-2 text-left ${
-                          paletteId === palette.id
-                            ? "border-[#31a8ff] bg-[#31a8ff]/15"
-                            : "border-white/10"
-                        }`}
-                      >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (palette.id !== paletteId) pushHistory();
+                        setPaletteId(palette.id);
+                      }}
+                      className={`w-full border px-3 py-2 text-left ${
+                        paletteId === palette.id
+                          ? "border-[#31a8ff] bg-[#31a8ff]/15"
+                          : "border-white/10"
+                      }`}
+                    >
                         <span className="block text-sm">{palette.name}</span>
                         <span className="mt-1.5 flex gap-1">
                           {palette.swatches.map((c) => (
@@ -839,6 +1031,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
                   min={-40}
                   max={40}
                   value={brightness}
+                  onPointerDown={() => pushHistory()}
                   onChange={(e) => setBrightness(Number(e.target.value))}
                   className="mt-2 w-full accent-[#31a8ff]"
                 />
@@ -850,6 +1043,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
                   min={-40}
                   max={40}
                   value={contrast}
+                  onPointerDown={() => pushHistory()}
                   onChange={(e) => setContrast(Number(e.target.value))}
                   className="mt-2 w-full accent-[#31a8ff]"
                 />
