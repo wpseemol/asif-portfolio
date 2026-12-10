@@ -13,13 +13,13 @@ const tabs = [
     id: "photoshop",
     label: "Photoshop",
     short: "Ps",
-    value: "Crop & grade stock photos, then download your edit",
+    value: "Crop, grade, basic BG remove — then download",
   },
   {
     id: "illustrator",
     label: "Illustrator",
     short: "Ai",
-    value: "Mix icons + text into a logo and export SVG/PNG",
+    value: "Zoom, move logo art, icons + text, export SVG/PNG",
   },
   {
     id: "premiere",
@@ -33,27 +33,42 @@ type TabId = (typeof tabs)[number]["id"];
 
 export default function InteractiveStudios() {
   const rootRef = useRef<HTMLElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<TabId>("photoshop");
+  const [focused, setFocused] = useState(false);
 
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
     const root = rootRef.current;
-    if (!root) return;
+    const workspace = workspaceRef.current;
+    if (!root || !workspace) return;
+
     const prefersReduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    if (prefersReduced) return;
 
     const ctx = gsap.context(() => {
-      gsap.from("[data-studio-intro]", {
-        y: 36,
-        opacity: 0,
-        duration: 0.85,
-        ease: "power3.out",
-        scrollTrigger: {
-          trigger: root,
-          start: "top 75%",
-        },
+      if (!prefersReduced) {
+        gsap.from("[data-studio-intro]", {
+          y: 36,
+          opacity: 0,
+          duration: 0.85,
+          ease: "power3.out",
+          scrollTrigger: {
+            trigger: root,
+            start: "top 75%",
+          },
+        });
+      }
+
+      ScrollTrigger.create({
+        trigger: workspace,
+        start: "top 18%",
+        end: "bottom 55%",
+        onEnter: () => setFocused(true),
+        onEnterBack: () => setFocused(true),
+        onLeave: () => setFocused(false),
+        onLeaveBack: () => setFocused(false),
       });
     }, root);
 
@@ -77,8 +92,9 @@ export default function InteractiveStudios() {
             Expert in Photoshop, Illustrator &amp; video editing
           </h2>
           <p className="mt-4 text-[var(--fg-muted)]">
-            Don&apos;t just read claims — open a tool, edit stock media, and
-            download the result. That&apos;s useful value for visiting this site.
+            Scroll the workspace into view for a full-width studio. Zoom with
+            Space + wheel, move with Space + drag, then jump to the matching
+            service.
           </p>
         </div>
 
@@ -87,7 +103,6 @@ export default function InteractiveStudios() {
             <MagneticButton
               key={item.id}
               onClick={() => setTab(item.id)}
-              strength={14}
               variant={tab === item.id ? "fill" : "stroke"}
               className="px-4 py-2.5 text-sm"
             >
@@ -99,12 +114,24 @@ export default function InteractiveStudios() {
           ))}
         </div>
         <p className="mt-4 text-sm text-[var(--fg-muted)]">{active.value}</p>
+      </div>
 
-        <div className="mt-8">
-          {tab === "photoshop" ? <PhotoshopDemo /> : null}
-          {tab === "illustrator" ? <IllustratorDemo /> : null}
-          {tab === "premiere" ? <PremiereDemo /> : null}
-        </div>
+      <div
+        ref={workspaceRef}
+        className={`studio-workspace mt-8 transition-[width,margin,padding] duration-500 ease-out ${
+          focused
+            ? "studio-focus-active relative left-1/2 w-screen max-w-[100vw] -translate-x-1/2 px-3 md:px-6"
+            : "mx-auto max-w-6xl px-6 md:px-8"
+        }`}
+      >
+        {focused ? (
+          <p className="mb-3 text-center text-[11px] uppercase tracking-[0.22em] text-[var(--sage-bright)]">
+            Full view studio · Space + wheel zoom · Space + drag move
+          </p>
+        ) : null}
+        {tab === "photoshop" ? <PhotoshopDemo /> : null}
+        {tab === "illustrator" ? <IllustratorDemo /> : null}
+        {tab === "premiere" ? <PremiereDemo /> : null}
       </div>
     </section>
   );

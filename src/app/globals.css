@@ -250,3 +250,14 @@ a {
   --flair-fill: #9999ff;
   border-color: color-mix(in oklab, #9999ff 45%, transparent);
 }
+
+/* Full-VW studio focus when scrolled to center */
+.studio-focus-active .demo-viewport {
+  height: min(70vh, 640px);
+}
+
+@media (max-width: 768px) {
+  .studio-focus-active .demo-viewport {
+    height: min(55vh, 420px);
+  }
+}

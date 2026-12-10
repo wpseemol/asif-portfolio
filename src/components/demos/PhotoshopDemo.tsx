@@ -2,8 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import MagneticButton from "@/components/MagneticButton";
+import {
+  DemoServiceAside,
+  DemoServiceBottom,
+} from "@/components/demos/DemoServiceDock";
 import { downloadDataUrl, stockPhotos } from "@/lib/demo-assets";
 import { photoPalettes } from "@/lib/demo-palettes";
+import { removeBackgroundBasic } from "@/lib/bg-remove";
 
 type CropRect = { x: number; y: number; w: number; h: number };
 
@@ -44,8 +49,9 @@ export default function PhotoshopDemo() {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [hint, setHint] = useState(
-    "Space+wheel zoom · Space+drag pan · Ctrl ± zoom",
+    "Space+wheel zoom · Space+drag move · Ctrl ± zoom",
   );
+  const [bgRemoved, setBgRemoved] = useState(false);
 
   useEffect(() => {
     zoomRef.current = zoom;
@@ -189,9 +195,10 @@ export default function PhotoshopDemo() {
       sourceRef.current = img;
       setHasImage(true);
       setCropped(false);
+      setBgRemoved(false);
       if (stockId) setActiveStock(stockId);
       initCropForImage(img);
-      setHint("Space+wheel zoom · Space+drag pan · Ctrl ± / buttons");
+      setHint("Space+wheel zoom · Space+drag move · Ctrl ± / buttons");
     };
     img.src = src;
   };
@@ -212,9 +219,10 @@ export default function PhotoshopDemo() {
       sourceRef.current = img;
       setHasImage(true);
       setCropped(false);
+      setBgRemoved(false);
       setActiveStock("");
       initCropForImage(img);
-      setHint("Uploaded — Space+wheel zoom · Space+drag pan");
+      setHint("Uploaded — Space+wheel zoom · Space+drag move");
       URL.revokeObjectURL(url);
     };
     img.src = url;
@@ -447,8 +455,27 @@ export default function PhotoshopDemo() {
     const ctx = out.getContext("2d");
     if (!ctx) return;
     paintBase(ctx, out.width, out.height);
-    downloadDataUrl(out.toDataURL("image/jpeg", 0.92), "asif-photoshop-edit.jpg");
+    downloadDataUrl(
+      out.toDataURL(bgRemoved ? "image/png" : "image/jpeg", 0.92),
+      bgRemoved ? "asif-photoshop-edit.png" : "asif-photoshop-edit.jpg",
+    );
     setHint("Downloaded — this is the kind of edit I ship for brands");
+  };
+
+  const removeBg = () => {
+    const img = sourceRef.current;
+    if (!img) return;
+    const cutout = removeBackgroundBasic(img, 52);
+    const next = new Image();
+    next.onload = () => {
+      sourceRef.current = next;
+      setBgRemoved(true);
+      setCropped(false);
+      initCropForImage(next);
+      setHint("Basic BG removed — refine with crop/grade, then download PNG");
+      draw();
+    };
+    next.src = cutout.toDataURL("image/png");
   };
 
   const cursorClass = spaceHeld
@@ -469,7 +496,7 @@ export default function PhotoshopDemo() {
               Photoshop demo
             </p>
             <p className="text-sm text-white/70">
-              Zoom · pan · crop · grade · download
+              Zoom · Space move · BG remove · crop · download
             </p>
           </div>
         </div>
@@ -478,16 +505,22 @@ export default function PhotoshopDemo() {
             onClick={() => fileRef.current?.click()}
             variant="fill"
             className="px-3 py-2 text-xs font-medium tracking-wide"
-            strength={16}
           >
             Upload
+          </MagneticButton>
+          <MagneticButton
+            onClick={removeBg}
+            disabled={!hasImage}
+            variant="stroke"
+            className="px-3 py-2 text-xs tracking-wide"
+          >
+            Remove BG
           </MagneticButton>
           <MagneticButton
             onClick={applyCrop}
             disabled={!hasImage || !crop || cropped}
             variant="stroke"
             className="px-3 py-2 text-xs tracking-wide"
-            strength={14}
           >
             Apply crop
           </MagneticButton>
@@ -496,7 +529,6 @@ export default function PhotoshopDemo() {
             disabled={!hasImage}
             variant="stroke"
             className="px-3 py-2 text-xs tracking-wide"
-            strength={14}
           >
             Download
           </MagneticButton>
@@ -581,95 +613,102 @@ export default function PhotoshopDemo() {
         </div>
       </div>
 
-      <div className="grid gap-0 lg:grid-cols-[1fr_240px]">
-        <div className="relative bg-[#001018] p-3 md:p-4">
-          <div
-            ref={viewportRef}
-            className={`relative h-[320px] overflow-hidden border border-white/10 bg-[#00080e] md:h-[420px] ${cursorClass} ${spaceHeld ? "cursor-grab active:cursor-grabbing" : ""}`}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
-          >
+      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
+        <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_220px]">
+          <div className="relative bg-[#001018] p-3 md:p-4">
             <div
-              className="origin-top-left will-change-transform"
-              style={{
-                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-              }}
+              ref={viewportRef}
+              className={`demo-viewport relative h-[360px] overflow-hidden border border-white/10 bg-[#00080e] md:h-[480px] ${cursorClass} ${spaceHeld ? "cursor-grab active:cursor-grabbing" : ""}`}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerUp}
             >
-              <canvas ref={canvasRef} className="block max-w-none touch-none" />
+              <div
+                className="origin-top-left will-change-transform"
+                style={{
+                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                }}
+              >
+                <canvas
+                  ref={canvasRef}
+                  className="block max-w-none touch-none"
+                />
+              </div>
+              {spaceHeld ? (
+                <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#31a8ff]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#31a8ff]">
+                  Move object · Space
+                </span>
+              ) : null}
             </div>
-            {spaceHeld ? (
-              <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#31a8ff]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#31a8ff]">
-                Hand tool · Space
-              </span>
-            ) : null}
-          </div>
-          <p className="mt-3 text-center text-[11px] uppercase tracking-[0.18em] text-white/45">
-            {hint}
-          </p>
-          <p className="mt-1 text-center text-[10px] text-white/30">
-            Space + mouse wheel zoom · Space + drag pan · Ctrl/Cmd + / − · Ctrl/Cmd
-            + 0 fit · Ctrl/Cmd + 1 = 100%
-          </p>
-        </div>
-
-        <aside className="space-y-5 border-t border-white/10 bg-black/35 p-4 lg:border-l lg:border-t-0">
-          <div>
-            <p className="text-[11px] uppercase tracking-[0.22em] text-[#31a8ff]/80">
-              Color palettes
+            <p className="mt-3 text-center text-[11px] uppercase tracking-[0.18em] text-white/45">
+              {hint}
             </p>
-            <ul className="mt-3 space-y-2">
-              {photoPalettes.map((palette) => (
-                <li key={palette.id}>
-                  <button
-                    type="button"
-                    onClick={() => setPaletteId(palette.id)}
-                    className={`w-full border px-3 py-2 text-left ${
-                      paletteId === palette.id
-                        ? "border-[#31a8ff] bg-[#31a8ff]/15"
-                        : "border-white/10"
-                    }`}
-                  >
-                    <span className="block text-sm">{palette.name}</span>
-                    <span className="mt-1.5 flex gap-1">
-                      {palette.swatches.map((c) => (
-                        <span
-                          key={c}
-                          className="size-3.5 rounded-sm border border-white/20"
-                          style={{ background: c }}
-                        />
-                      ))}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <p className="mt-1 text-center text-[10px] text-white/30">
+              Space + wheel zoom · Space + drag move · Ctrl/Cmd ± · Ctrl/Cmd + 0
+              fit
+            </p>
           </div>
-          <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
-            Brightness {brightness}
-            <input
-              type="range"
-              min={-40}
-              max={40}
-              value={brightness}
-              onChange={(e) => setBrightness(Number(e.target.value))}
-              className="mt-2 w-full accent-[#31a8ff]"
-            />
-          </label>
-          <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
-            Contrast {contrast}
-            <input
-              type="range"
-              min={-40}
-              max={40}
-              value={contrast}
-              onChange={(e) => setContrast(Number(e.target.value))}
-              className="mt-2 w-full accent-[#31a8ff]"
-            />
-          </label>
-        </aside>
+
+          <aside className="space-y-5 border-t border-white/10 bg-black/35 p-4 lg:border-l lg:border-t-0">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.22em] text-[#31a8ff]/80">
+                Color palettes
+              </p>
+              <ul className="mt-3 space-y-2">
+                {photoPalettes.map((palette) => (
+                  <li key={palette.id}>
+                    <button
+                      type="button"
+                      onClick={() => setPaletteId(palette.id)}
+                      className={`w-full border px-3 py-2 text-left ${
+                        paletteId === palette.id
+                          ? "border-[#31a8ff] bg-[#31a8ff]/15"
+                          : "border-white/10"
+                      }`}
+                    >
+                      <span className="block text-sm">{palette.name}</span>
+                      <span className="mt-1.5 flex gap-1">
+                        {palette.swatches.map((c) => (
+                          <span
+                            key={c}
+                            className="size-3.5 rounded-sm border border-white/20"
+                            style={{ background: c }}
+                          />
+                        ))}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
+              Brightness {brightness}
+              <input
+                type="range"
+                min={-40}
+                max={40}
+                value={brightness}
+                onChange={(e) => setBrightness(Number(e.target.value))}
+                className="mt-2 w-full accent-[#31a8ff]"
+              />
+            </label>
+            <label className="block text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
+              Contrast {contrast}
+              <input
+                type="range"
+                min={-40}
+                max={40}
+                value={contrast}
+                onChange={(e) => setContrast(Number(e.target.value))}
+                className="mt-2 w-full accent-[#31a8ff]"
+              />
+            </label>
+          </aside>
+        </div>
+        <DemoServiceAside tool="photoshop" />
       </div>
+      <DemoServiceBottom tool="photoshop" />
     </div>
   );
 }

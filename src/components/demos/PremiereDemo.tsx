@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import MagneticButton from "@/components/MagneticButton";
+import {
+  DemoServiceAside,
+  DemoServiceBottom,
+} from "@/components/demos/DemoServiceDock";
 import { downloadDataUrl, stockVideo } from "@/lib/demo-assets";
 
 const clips = [
@@ -169,108 +173,112 @@ export default function PremiereDemo() {
         </div>
       </div>
 
-      <div className="grid gap-0 lg:grid-cols-[1.15fr_0.85fr]">
-        <div className="relative min-h-[260px] bg-[#05051a] p-4 md:min-h-[320px]">
-          <div className="overflow-hidden rounded-sm border border-white/10 bg-black">
-            <video
-              ref={videoRef}
-              src={stockVideo.src}
-              poster={stockVideo.poster}
-              playsInline
-              preload="metadata"
-              className="aspect-video w-full object-cover"
-            />
-          </div>
-          <p className="mt-2 text-[10px] uppercase tracking-[0.18em] text-white/40">
-            {stockVideo.credit} · filter: {filter}
-          </p>
-        </div>
-
-        <div className="border-t border-white/10 bg-black/40 p-4 lg:border-l lg:border-t-0">
-          <p className="text-[11px] uppercase tracking-[0.2em] text-[#9999ff]/80">
-            Color look
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {(["none", "cool", "warm", "mono"] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                className={`px-3 py-1.5 text-xs capitalize ${
-                  filter === f
-                    ? "bg-[#9999ff] text-[#00005b]"
-                    : "border border-white/15 text-white/75"
-                }`}
-              >
-                {f}
-              </button>
-            ))}
+      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
+        <div className="grid min-w-0 flex-1 gap-0 lg:grid-cols-[1.15fr_0.85fr]">
+          <div className="relative min-h-[260px] bg-[#05051a] p-4 md:min-h-[320px]">
+            <div className="demo-viewport overflow-hidden rounded-sm border border-white/10 bg-black">
+              <video
+                ref={videoRef}
+                src={stockVideo.src}
+                poster={stockVideo.poster}
+                playsInline
+                preload="metadata"
+                className="aspect-video w-full object-cover"
+              />
+            </div>
+            <p className="mt-2 text-[10px] uppercase tracking-[0.18em] text-white/40">
+              {stockVideo.credit} · filter: {filter}
+            </p>
           </div>
 
-          <p className="mt-5 text-[11px] uppercase tracking-[0.2em] text-[#9999ff]/80">
-            Timeline
-          </p>
-          <div
-            ref={trackRef}
-            className="relative mt-4 cursor-ew-resize space-y-3"
-            onPointerDown={scrub}
-          >
-            <div className="relative h-14 rounded-sm bg-white/5">
-              <p className="absolute left-2 top-1 text-[10px] uppercase tracking-wider text-white/40">
-                V1
-              </p>
-              {clips
-                .filter((c) => c.track !== "audio")
-                .map((clip) => (
-                  <div
-                    key={clip.id}
-                    data-clip
-                    className="absolute top-5 flex h-7 items-center overflow-hidden rounded-sm px-2 text-[10px] font-medium text-[#00005b]"
-                    style={{
-                      left: `${clip.start}%`,
-                      width: `${clip.width}%`,
-                      background: clip.color,
-                    }}
-                  >
-                    {clip.label}
-                  </div>
-                ))}
+          <div className="border-t border-white/10 bg-black/40 p-4 lg:border-l lg:border-t-0">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#9999ff]/80">
+              Color look
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {(["none", "cool", "warm", "mono"] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setFilter(f)}
+                  className={`px-3 py-1.5 text-xs capitalize ${
+                    filter === f
+                      ? "bg-[#9999ff] text-[#00005b]"
+                      : "border border-white/15 text-white/75"
+                  }`}
+                >
+                  {f}
+                </button>
+              ))}
             </div>
-            <div className="relative h-12 rounded-sm bg-white/5">
-              <p className="absolute left-2 top-1 text-[10px] uppercase tracking-wider text-white/40">
-                A1
-              </p>
-              {clips
-                .filter((c) => c.track === "audio")
-                .map((clip) => (
-                  <div
-                    key={clip.id}
-                    data-clip
-                    className="absolute top-4 flex h-6 items-center rounded-sm px-2 text-[10px] text-white"
-                    style={{
-                      left: `${clip.start}%`,
-                      width: `${clip.width}%`,
-                      background: clip.color,
-                    }}
-                  >
-                    {clip.label}
-                  </div>
-                ))}
-            </div>
+
+            <p className="mt-5 text-[11px] uppercase tracking-[0.2em] text-[#9999ff]/80">
+              Timeline
+            </p>
             <div
-              ref={playheadRef}
-              className="pointer-events-none absolute -top-1 bottom-0 z-10 w-px bg-[#ffcc00]"
-              style={{ left: "0%" }}
+              ref={trackRef}
+              className="relative mt-4 cursor-ew-resize space-y-3"
+              onPointerDown={scrub}
             >
-              <span className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rotate-45 bg-[#ffcc00]" />
+              <div className="relative h-14 rounded-sm bg-white/5">
+                <p className="absolute left-2 top-1 text-[10px] uppercase tracking-wider text-white/40">
+                  V1
+                </p>
+                {clips
+                  .filter((c) => c.track !== "audio")
+                  .map((clip) => (
+                    <div
+                      key={clip.id}
+                      data-clip
+                      className="absolute top-5 flex h-7 items-center overflow-hidden rounded-sm px-2 text-[10px] font-medium text-[#00005b]"
+                      style={{
+                        left: `${clip.start}%`,
+                        width: `${clip.width}%`,
+                        background: clip.color,
+                      }}
+                    >
+                      {clip.label}
+                    </div>
+                  ))}
+              </div>
+              <div className="relative h-12 rounded-sm bg-white/5">
+                <p className="absolute left-2 top-1 text-[10px] uppercase tracking-wider text-white/40">
+                  A1
+                </p>
+                {clips
+                  .filter((c) => c.track === "audio")
+                  .map((clip) => (
+                    <div
+                      key={clip.id}
+                      data-clip
+                      className="absolute top-4 flex h-6 items-center rounded-sm px-2 text-[10px] text-white"
+                      style={{
+                        left: `${clip.start}%`,
+                        width: `${clip.width}%`,
+                        background: clip.color,
+                      }}
+                    >
+                      {clip.label}
+                    </div>
+                  ))}
+              </div>
+              <div
+                ref={playheadRef}
+                className="pointer-events-none absolute -top-1 bottom-0 z-10 w-px bg-[#ffcc00]"
+                style={{ left: "0%" }}
+              >
+                <span className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rotate-45 bg-[#ffcc00]" />
+              </div>
             </div>
+            <p className="mt-4 text-xs leading-relaxed text-white/55">
+              Click the timeline to scrub. Play the stock clip, try looks, then
+              download a still.
+            </p>
           </div>
-          <p className="mt-4 text-xs leading-relaxed text-white/55">
-            Click the timeline to scrub. Play the stock clip, try looks, then
-            download a still — same workflow energy I use for company edits.
-          </p>
         </div>
+        <DemoServiceAside tool="premiere" />
       </div>
+      <DemoServiceBottom tool="premiere" />
     </div>
   );
 }
