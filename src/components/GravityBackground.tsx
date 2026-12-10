@@ -30,10 +30,35 @@ const ICON_SRCS = [
   "/icons/Primari%20pro.png",
   "/icons/image1.png",
   "/icons/image.png",
+  "/icons/image%20%281%29.png",
+  "/icons/image%20%282%29.png",
+  "/icons/image%20%283%29.png",
+  "/icons/image%20%284%29.png",
+  "/icons/image%20%285%29.png",
+  "/icons/image%20%286%29.png",
+  "/icons/image%20%287%29.png",
+  "/icons/image%20%288%29.png",
+  "/icons/image%20%289%29.png",
+  "/icons/image%20%2810%29.png",
 ];
 
-const COLORS_DARK = [0x3d6b58, 0x5a8f78, 0xc9a86c, 0x8ba4b8, 0xe8e4dc];
-const COLORS_LIGHT = [0x3d6b58, 0x2f5545, 0xa8843f, 0x5a6470, 0x1a222d];
+const COLORS_DARK = [
+  0x3d6b58, 0x5a8f78, 0x2a4a3c, 0xc9a86c, 0xd4b87a, 0x8ba4b8, 0x6b8498,
+  0xe8e4dc, 0xb8c4a8, 0x4a6f8a, 0x9a7b4f, 0x5c7a6a,
+];
+const COLORS_LIGHT = [
+  0x3d6b58, 0x2f5545, 0xa8843f, 0x5a6470, 0x1a222d, 0x6b8f7a, 0xc9a86c,
+  0x4a5a68, 0x8ba4b8, 0x7a5a30, 0x2a3a48, 0x5c7a6a,
+];
+
+/** Clear size mix: tiny, small, medium, large. */
+function randomRadius() {
+  const roll = Math.random();
+  if (roll < 0.28) return 0.022 + Math.random() * 0.022; // tiny
+  if (roll < 0.55) return 0.045 + Math.random() * 0.03; // small
+  if (roll < 0.82) return 0.075 + Math.random() * 0.04; // medium
+  return 0.12 + Math.random() * 0.08; // large
+}
 
 function loadTexture(url: string): Promise<THREE.Texture> {
   return new Promise((resolve, reject) => {
@@ -70,8 +95,9 @@ export default function GravityBackground() {
       (!document.documentElement.classList.contains("light") &&
         document.documentElement.getAttribute("data-theme") !== "light");
     const COLORS = isDark ? COLORS_DARK : COLORS_LIGHT;
-    const fillAlpha = isDark ? 0.28 : 0.22;
-    const rimAlpha = isDark ? 0.7 : 0.55;
+    const fillAlpha = isDark ? 0.38 : 0.32;
+    const rimAlpha = isDark ? 0.28 : 0.22;
+    const iconChance = 0.38;
 
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
@@ -97,7 +123,7 @@ export default function GravityBackground() {
     const iconTextures: THREE.Texture[] = [];
     const gravity = prefersReduced ? 0 : 0.00048;
     const damping = 0.991;
-    const maxBubbles = 22;
+    const maxBubbles = 28;
 
     let grabbed: Bubble | null = null;
     let grabPointerId: number | null = null;
@@ -110,6 +136,10 @@ export default function GravityBackground() {
     let lastTapBubble: Bubble | null = null;
     let hoverBubble: Bubble | null = null;
     let frame = 0;
+
+    // Small gun cursor; hotspot near muzzle (points left)
+    const CURSOR_GUN = "url(/cursors/gun-32.png?v=black) 1 14, pointer";
+    const CURSOR_IDLE = "crosshair";
 
     const setCursor = (c: string) => {
       mount.style.cursor = c;
@@ -212,7 +242,7 @@ export default function GravityBackground() {
       const bounds = worldBounds();
       const x = bounds.left + nx * (bounds.right - bounds.left);
       const y = bounds.bottom + (1 - ny) * (bounds.top - bounds.bottom);
-      const radius = 0.055 + Math.random() * 0.07;
+      const radius = randomRadius();
       const color = COLORS[Math.floor(Math.random() * COLORS.length)];
       const group = new THREE.Group();
       group.position.set(x, y, 0);
@@ -222,16 +252,17 @@ export default function GravityBackground() {
         new THREE.MeshBasicMaterial({
           color,
           transparent: true,
-          opacity: fillAlpha + Math.random() * 0.18,
+          opacity: fillAlpha + Math.random() * 0.24,
           depthWrite: false,
         }),
       );
+      // Soft glass edge — thin highlight, no heavy ring
       const rim = new THREE.Mesh(
-        new THREE.RingGeometry(radius * 0.86, radius, 48),
+        new THREE.RingGeometry(radius * 0.92, radius * 1.01, 64),
         new THREE.MeshBasicMaterial({
           color: 0xffffff,
           transparent: true,
-          opacity: rimAlpha * (0.55 + Math.random() * 0.35),
+          opacity: rimAlpha * (0.55 + Math.random() * 0.4),
           depthWrite: false,
           side: THREE.DoubleSide,
         }),
@@ -241,17 +272,17 @@ export default function GravityBackground() {
 
       let icon: THREE.Mesh | null = null;
       const wantIcon =
-        opts?.withIcon ?? (iconTextures.length > 0 && Math.random() < 0.72);
+        opts?.withIcon ?? (iconTextures.length > 0 && Math.random() < iconChance);
       if (wantIcon && iconTextures.length > 0) {
         const tex =
           iconTextures[Math.floor(Math.random() * iconTextures.length)];
-        const iconSize = radius * 1.05;
+        const iconSize = radius * 0.92;
         icon = new THREE.Mesh(
           new THREE.PlaneGeometry(iconSize, iconSize),
           new THREE.MeshBasicMaterial({
             map: tex,
             transparent: true,
-            opacity: isDark ? 0.92 : 0.88,
+            opacity: isDark ? 0.9 : 0.86,
             depthWrite: false,
           }),
         );
@@ -287,10 +318,11 @@ export default function GravityBackground() {
     };
 
     const seedAmbient = () => {
-      const count = prefersReduced ? 6 : 12;
+      const count = prefersReduced ? 8 : 18;
       for (let i = 0; i < count; i++) {
-        spawnBubble(0.12 + Math.random() * 0.76, Math.random() * 0.75, {
-          withIcon: iconTextures.length > 0 && Math.random() < 0.8,
+        // Mostly solid on first paint; icons added sparingly after load
+        spawnBubble(0.08 + Math.random() * 0.84, Math.random() * 0.78, {
+          withIcon: false,
         });
       }
     };
@@ -304,27 +336,29 @@ export default function GravityBackground() {
       for (const tex of loaded) {
         if (tex) iconTextures.push(tex);
       }
-      // Upgrade a few existing bubbles with icons
-      let added = 0;
-      for (const b of bubbles) {
-        if (b.icon || b.bursting || iconTextures.length === 0) continue;
-        if (Math.random() > 0.75 && added > 3) continue;
+      if (iconTextures.length === 0) return;
+      // Only decorate a minority of bubbles with icons
+      const targets = bubbles
+        .filter((b) => !b.icon && !b.bursting)
+        .sort(() => Math.random() - 0.5);
+      const maxIcons = Math.max(3, Math.floor(targets.length * iconChance));
+      for (let i = 0; i < Math.min(maxIcons, targets.length); i++) {
+        const b = targets[i];
         const tex =
           iconTextures[Math.floor(Math.random() * iconTextures.length)];
-        const iconSize = b.radius * 1.05;
+        const iconSize = b.radius * 0.92;
         const icon = new THREE.Mesh(
           new THREE.PlaneGeometry(iconSize, iconSize),
           new THREE.MeshBasicMaterial({
             map: tex,
             transparent: true,
-            opacity: isDark ? 0.92 : 0.88,
+            opacity: isDark ? 0.9 : 0.86,
             depthWrite: false,
           }),
         );
         icon.position.z = 0.05;
         b.group.add(icon);
         b.icon = icon;
-        added += 1;
       }
     });
 
@@ -339,7 +373,7 @@ export default function GravityBackground() {
           boom(hit);
           lastTapBubble = null;
           lastTapAt = 0;
-          setCursor("crosshair");
+          setCursor(CURSOR_IDLE);
           return;
         }
         lastTapBubble = hit;
@@ -358,7 +392,7 @@ export default function GravityBackground() {
         } catch {
           /* ignore */
         }
-        setCursor("grabbing");
+        setCursor(CURSOR_GUN);
         e.preventDefault();
         return;
       }
@@ -384,7 +418,10 @@ export default function GravityBackground() {
         spawnBubble(
           (e.clientX - rect.left) / rect.width,
           (e.clientY - rect.top) / rect.height,
-          { impulse: true, withIcon: true },
+          {
+            impulse: true,
+            withIcon: iconTextures.length > 0 && Math.random() < iconChance,
+          },
         );
       }
     };
@@ -408,7 +445,7 @@ export default function GravityBackground() {
       const hit = hitTest(x, y);
       if (hit !== hoverBubble) {
         hoverBubble = hit;
-        setCursor(hit ? "grab" : "crosshair");
+        setCursor(hit ? CURSOR_GUN : CURSOR_IDLE);
       }
     };
 
@@ -434,7 +471,7 @@ export default function GravityBackground() {
         /* ignore */
       }
       const { x, y } = clientToWorld(e.clientX, e.clientY);
-      setCursor(hitTest(x, y) ? "grab" : "crosshair");
+      setCursor(hitTest(x, y) ? CURSOR_GUN : CURSOR_IDLE);
     };
 
     mount.addEventListener("pointerdown", onPointerDown);
@@ -453,6 +490,20 @@ export default function GravityBackground() {
       raf = requestAnimationFrame(animate);
       frame += 1;
       const bounds = worldBounds();
+
+      // Auto-generate bubbles from the top over time
+      if (
+        !prefersReduced &&
+        frame % 90 === 0 &&
+        bubbles.length < maxBubbles &&
+        Math.random() < 0.7
+      ) {
+        spawnBubble(0.1 + Math.random() * 0.8, 0.02 + Math.random() * 0.08, {
+          impulse: true,
+          withIcon:
+            iconTextures.length > 0 && Math.random() < iconChance,
+        });
+      }
 
       for (let i = shards.length - 1; i >= 0; i--) {
         const s = shards[i];
