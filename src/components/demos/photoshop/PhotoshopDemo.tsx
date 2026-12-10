@@ -14,6 +14,7 @@ import SoftScrollPanel from "@/components/demos/SoftScrollPanel";
 import SaveForWebDialog from "@/components/demos/SaveForWebDialog";
 import { useModifierKeys } from "@/hooks/useModifierKeys";
 import { stockPhotos } from "@/lib/demo-assets";
+import { photoPalettes } from "@/lib/demo-palettes";
 import { removeBackgroundBasic } from "@/lib/bg-remove";
 import {
   clearDemoStorage,
@@ -340,6 +341,11 @@ export default function PhotoshopDemo({ switcher }: Props) {
     onFail?.();
   }
 
+  const applySnapRef = useRef(applySnap);
+  useEffect(() => {
+    applySnapRef.current = applySnap;
+  });
+
   const undoEdit = useCallback(() => {
     const past = historyRef.current;
     if (past.length === 0) return;
@@ -353,7 +359,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     futureRef.current = nextFuture;
     setCanUndo(nextPast.length > 0);
     setCanRedo(nextFuture.length > 0);
-    applySnap(previous);
+    applySnapRef.current(previous);
     persistHistory(previous, nextPast, nextFuture);
   }, [captureSnap, persistHistory]);
 
@@ -370,7 +376,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     futureRef.current = nextFuture;
     setCanUndo(nextPast.length > 0);
     setCanRedo(nextFuture.length > 0);
-    applySnap(next);
+    applySnapRef.current(next);
     persistHistory(next, nextPast, nextFuture);
   }, [captureSnap, persistHistory]);
 
@@ -1903,7 +1909,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     }
   };
 
-  const applyCropSizePreset = (w: number, h: number, _label: string) => {
+  const applyCropSizePreset = (w: number, h: number) => {
     setCropSystem("fixed-size");
     cropSystemRef.current = "fixed-size";
     setCropFixedW(w);
@@ -2390,6 +2396,85 @@ export default function PhotoshopDemo({ switcher }: Props) {
                       onBrushOpacityChange={setBrushOpacity}
                       onBrushColorChange={setBrushColor}
                     />
+                  ) : null}
+
+                  {tool === "eyedropper" ? (
+                    <div className="space-y-3">
+                      <p className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                        Sampled
+                      </p>
+                      <div className="flex items-center gap-3 border border-white/10 bg-black/30 px-3 py-2">
+                        <span
+                          className="size-8 border border-white/20"
+                          style={{ background: sampleColor }}
+                        />
+                        <span className="font-mono text-sm text-white/80">
+                          {sampleColor}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-white/45">
+                        Click the photo to sample · feeds Brush & Type color
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {tool === "move" ? (
+                    <div className="space-y-2 text-[11px] text-white/60">
+                      <p>Drag on the canvas to reposition the image.</p>
+                      <p>Hold Space for temporary move from any tool.</p>
+                      <button
+                        type="button"
+                        onClick={centerView}
+                        className="mt-1 border border-white/15 px-2 py-1.5 text-[10px] uppercase tracking-wider text-[#31a8ff]"
+                      >
+                        Center image
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {tool === "pan" ? (
+                    <div className="space-y-2 text-[11px] text-white/60">
+                      <p>Drag to pan the view (not the pixels).</p>
+                      <p>Middle-mouse or Space also pans.</p>
+                    </div>
+                  ) : null}
+
+                  {tool === "zoom" ? (
+                    <div className="space-y-3">
+                      <p className="text-[11px] text-white/60">
+                        Click to zoom in · Alt/Shift click to zoom out
+                      </p>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => zoomByStep(-1)}
+                          className="flex-1 border border-white/15 py-1.5 text-sm text-[#31a8ff]"
+                        >
+                          −
+                        </button>
+                        <button
+                          type="button"
+                          onClick={fitView}
+                          className="flex-[1.4] border border-white/15 py-1.5 font-mono text-xs text-white/80"
+                        >
+                          {actualPercent}%
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => zoomByStep(1)}
+                          className="flex-1 border border-white/15 py-1.5 text-sm text-[#31a8ff]"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={fitView}
+                        className="w-full border border-white/15 py-1.5 text-[10px] uppercase tracking-wider text-white/60"
+                      >
+                        Fit to view
+                      </button>
+                    </div>
                   ) : null}
 
                   <PsImageEditPanel

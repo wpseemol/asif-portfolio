@@ -13,7 +13,7 @@ type Props = {
   onCropFixedWChange: (w: number) => void;
   onCropFixedHChange: (h: number) => void;
   onSwapFixedDimensions: () => void;
-  onPresetSelect: (w: number, h: number, label: string) => void;
+  onPresetSelect: (w: number, h: number) => void;
   onCancelCrop: () => void;
   onApplyCrop: () => void;
 };
@@ -108,9 +108,7 @@ export default function PsCropOptions({
           <button
             key={preset.id}
             type="button"
-            onClick={() =>
-              onPresetSelect(preset.w, preset.h, preset.label)
-            }
+            onClick={() => onPresetSelect(preset.w, preset.h)}
             className={`px-2 py-1.5 text-[10px] tracking-wide ${
               cropSystem === "fixed-size" &&
               cropFixedW === preset.w &&
