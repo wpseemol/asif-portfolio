@@ -111,6 +111,27 @@ const HANDLE_CURSOR_CSS: Record<CropHandle, string> = {
   w: "ew-resize",
 };
 
+/**
+ * DOM overlay positions — keep handles INSIDE the crop box.
+ * (Centered on edges with translate(-50%,-50%) gets clipped by viewport overflow:hidden,
+ * especially SE / SW / S near the bottom of the canvas.)
+ */
+const CROP_HANDLE_LAYOUT: {
+  id: CropHandle;
+  left: string;
+  top: string;
+  transform: string;
+}[] = [
+  { id: "nw", left: "0%", top: "0%", transform: "translate(0, 0)" },
+  { id: "n", left: "50%", top: "0%", transform: "translate(-50%, 0)" },
+  { id: "ne", left: "100%", top: "0%", transform: "translate(-100%, 0)" },
+  { id: "e", left: "100%", top: "50%", transform: "translate(-100%, -50%)" },
+  { id: "se", left: "100%", top: "100%", transform: "translate(-100%, -100%)" },
+  { id: "s", left: "50%", top: "100%", transform: "translate(-50%, -100%)" },
+  { id: "sw", left: "0%", top: "100%", transform: "translate(0, -100%)" },
+  { id: "w", left: "0%", top: "50%", transform: "translate(0, -50%)" },
+];
+
 function hitTestCropHandle(
   crop: CropRect,
   x: number,
@@ -149,46 +170,176 @@ function resizeCropFromHandle(
   canvasH: number,
   lockAspect: number | null,
 ): CropRect {
-  let left = origin.x;
-  let top = origin.y;
-  let right = origin.x + origin.w;
-  let bottom = origin.y + origin.h;
+  const minSize = 16;
+  const ax0 = origin.x;
+  const ay0 = origin.y;
+  const ax1 = origin.x + origin.w;
+  const ay1 = origin.y + origin.h;
 
-  if (handle.includes("w")) left = x;
-  if (handle.includes("e")) right = x;
-  if (handle.includes("n")) top = y;
-  if (handle.includes("s")) bottom = y;
+  // Pointer clamped to canvas so SE/SW still track when near the edge
+  const px = Math.max(0, Math.min(canvasW, x));
+  const py = Math.max(0, Math.min(canvasH, y));
 
-  if (right < left) [left, right] = [right, left];
-  if (bottom < top) [top, bottom] = [bottom, top];
+  let left = ax0;
+  let top = ay0;
+  let right = ax1;
+  let bottom = ay1;
 
-  let w = Math.max(16, right - left);
-  let h = Math.max(16, bottom - top);
+  switch (handle) {
+    case "nw":
+      left = px;
+      top = py;
+      break;
+    case "ne":
+      right = px;
+      top = py;
+      break;
+    case "sw":
+      left = px;
+      bottom = py;
+      break;
+    case "se":
+      right = px;
+      bottom = py;
+      break;
+    case "n":
+      top = py;
+      break;
+    case "s":
+      bottom = py;
+      break;
+    case "w":
+      left = px;
+      break;
+    case "e":
+      right = px;
+      break;
+  }
+
+  // Don't allow flipping past the anchored opposite edge
+  if (handle === "nw" || handle === "w" || handle === "sw") {
+    left = Math.min(left, ax1 - minSize);
+  }
+  if (handle === "ne" || handle === "e" || handle === "se") {
+    right = Math.max(right, ax0 + minSize);
+  }
+  if (handle === "nw" || handle === "n" || handle === "ne") {
+    top = Math.min(top, ay1 - minSize);
+  }
+  if (handle === "sw" || handle === "s" || handle === "se") {
+    bottom = Math.max(bottom, ay0 + minSize);
+  }
+
+  let w = Math.max(minSize, right - left);
+  let h = Math.max(minSize, bottom - top);
 
   if (lockAspect != null && lockAspect > 0) {
-    const fromCorner = handle.length === 2;
-    const fromHorizontal = handle === "e" || handle === "w";
-    if (fromHorizontal || (fromCorner && w / h > lockAspect)) {
+    const preferWidth =
+      handle === "e" ||
+      handle === "w" ||
+      (handle.length === 2 && Math.abs(px - (handle.includes("w") ? ax1 : ax0)) >=
+        Math.abs(py - (handle.includes("n") ? ay1 : ay0)) * lockAspect);
+
+    if (preferWidth) {
+      w = Math.max(minSize, right - left);
       h = w / lockAspect;
-      if (handle.includes("n")) top = bottom - h;
-      else top = origin.y;
+      if (handle === "nw" || handle === "ne" || handle === "n") {
+        bottom = ay1;
+        top = bottom - h;
+      } else {
+        // se / sw / s — keep TOP fixed, move BOTTOM (this was broken before)
+        top = ay0;
+        bottom = top + h;
+      }
     } else {
+      h = Math.max(minSize, bottom - top);
       w = h * lockAspect;
-      if (handle.includes("w")) left = right - w;
-      else left = origin.x;
+      if (handle === "nw" || handle === "sw") {
+        right = ax1;
+        left = right - w;
+      } else {
+        // ne / se / e / n / s — keep LEFT fixed, move RIGHT
+        left = ax0;
+        right = left + w;
+      }
     }
   }
 
-  left = Math.max(0, Math.min(left, canvasW - 16));
-  top = Math.max(0, Math.min(top, canvasH - 16));
-  w = Math.min(w, canvasW - left);
-  h = Math.min(h, canvasH - top);
+  // Final canvas clamp, still respecting which edge is anchored
+  if (left < 0) {
+    const overflow = -left;
+    left = 0;
+    if (!(handle.includes("e") || handle === "ne" || handle === "se")) {
+      right = Math.min(canvasW, right + overflow);
+    }
+  }
+  if (top < 0) {
+    const overflow = -top;
+    top = 0;
+    if (!(handle.includes("s") || handle === "sw" || handle === "se")) {
+      bottom = Math.min(canvasH, bottom + overflow);
+    }
+  }
+  if (right > canvasW) {
+    const overflow = right - canvasW;
+    right = canvasW;
+    if (handle.includes("w") || handle === "nw" || handle === "sw") {
+      left = Math.max(0, left - overflow);
+    }
+  }
+  if (bottom > canvasH) {
+    const overflow = bottom - canvasH;
+    bottom = canvasH;
+    if (handle.includes("n") || handle === "nw" || handle === "ne") {
+      top = Math.max(0, top - overflow);
+    }
+  }
+
+  w = Math.max(minSize, right - left);
+  h = Math.max(minSize, bottom - top);
+
+  if (lockAspect != null && lockAspect > 0) {
+    // Re-fit aspect after clamp without breaking SE/SW anchors
+    if (w / h > lockAspect) {
+      w = h * lockAspect;
+      if (handle.includes("w") || handle === "nw" || handle === "sw") {
+        left = right - w;
+      } else {
+        right = left + w;
+      }
+    } else {
+      h = w / lockAspect;
+      if (handle.includes("n") || handle === "nw" || handle === "ne") {
+        top = bottom - h;
+      } else {
+        bottom = top + h;
+      }
+    }
+    if (left < 0) {
+      right -= left;
+      left = 0;
+    }
+    if (top < 0) {
+      bottom -= top;
+      top = 0;
+    }
+    if (right > canvasW) {
+      left -= right - canvasW;
+      right = canvasW;
+    }
+    if (bottom > canvasH) {
+      top -= bottom - canvasH;
+      bottom = canvasH;
+    }
+    w = Math.max(minSize, right - left);
+    h = Math.max(minSize, bottom - top);
+  }
 
   return {
-    x: Math.round(left),
-    y: Math.round(top),
-    w: Math.max(16, Math.round(w)),
-    h: Math.max(16, Math.round(h)),
+    x: Math.round(Math.max(0, left)),
+    y: Math.round(Math.max(0, top)),
+    w: Math.round(Math.max(minSize, Math.min(w, canvasW))),
+    h: Math.round(Math.max(minSize, Math.min(h, canvasH))),
   };
 }
 
@@ -815,26 +966,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       ctx.lineWidth = Math.max(1, 1.5 / zoomRef.current);
       ctx.strokeRect(crop.x + 0.5, crop.y + 0.5, crop.w - 1, crop.h - 1);
 
-      // Corner + edge handles (Fixed Size keeps aspect of W÷H while resizing)
-      const handle = Math.max(10, 14 / zoomRef.current);
-      ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = "#31a8ff";
-      ctx.lineWidth = Math.max(1, 1.25 / zoomRef.current);
-      const handles: [number, number][] = [
-        [crop.x, crop.y],
-        [crop.x + crop.w / 2, crop.y],
-        [crop.x + crop.w, crop.y],
-        [crop.x, crop.y + crop.h / 2],
-        [crop.x + crop.w, crop.y + crop.h / 2],
-        [crop.x, crop.y + crop.h],
-        [crop.x + crop.w / 2, crop.y + crop.h],
-        [crop.x + crop.w, crop.y + crop.h],
-      ];
-      for (const [hx, hy] of handles) {
-        ctx.fillRect(hx - handle / 2, hy - handle / 2, handle, handle);
-        ctx.strokeRect(hx - handle / 2, hy - handle / 2, handle, handle);
-      }
-
+      // Handles are DOM overlays (so bottom SE/SW/S always receive pointer events).
       // Live selection size; Fixed Size also shows target output
       const fit = fitScaleRef.current || 1;
       const iw = Math.max(1, Math.round(crop.w / fit));
@@ -849,8 +981,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
       ctx.font = `${Math.max(10, 11 / zoomRef.current)}px sans-serif`;
       ctx.fillStyle = "rgba(0,0,0,0.7)";
       const tw = ctx.measureText(label).width + 10;
-      const lx = Math.min(w - tw - 4, crop.x + crop.w + 8);
-      const ly = Math.max(14, crop.y + 14);
+      // Keep label away from bottom handles so it doesn't confuse aim
+      const lx = Math.min(
+        w - tw - 4,
+        Math.max(4, crop.x + crop.w / 2 - tw / 2),
+      );
+      const ly = Math.max(14, crop.y - 6);
       ctx.fillRect(lx, ly - 12, tw, 16);
       ctx.fillStyle = "#fff";
       ctx.fillText(label, lx + 5, ly);
@@ -2342,6 +2478,59 @@ export default function PhotoshopDemo({ switcher }: Props) {
                       className="demo-doc-canvas block max-w-none touch-none"
                       style={{ cursor: "inherit" }}
                     />
+                    {tool === "crop" && crop && !cropped ? (
+                      <div
+                        className="pointer-events-none absolute z-20"
+                        style={{
+                          left: crop.x,
+                          top: crop.y,
+                          width: Math.max(1, crop.w),
+                          height: Math.max(1, crop.h),
+                        }}
+                      >
+                        {CROP_HANDLE_LAYOUT.map((h) => (
+                          <button
+                            key={h.id}
+                            type="button"
+                            aria-label={`Resize crop ${h.id}`}
+                            title={`Resize ${h.id}`}
+                            className="pointer-events-auto absolute z-30 size-5 border-2 border-[#31a8ff] bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.45)] hover:brightness-110"
+                            style={{
+                              left: h.left,
+                              top: h.top,
+                              transform: h.transform,
+                              cursor: HANDLE_CURSOR_CSS[h.id],
+                              // Extra hit area without overflowing the crop box
+                              touchAction: "none",
+                            }}
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const viewport = viewportRef.current;
+                              if (!viewport || !crop) return;
+                              pushHistory();
+                              const { x, y } = pointerPos(e);
+                              dragRef.current = {
+                                mode: "resize",
+                                startX: x,
+                                startY: y,
+                                origin: { ...crop },
+                                panOrigin: { ...panRef.current },
+                                handle: h.id,
+                              };
+                              setViewportCursor(HANDLE_CURSOR_CSS[h.id]);
+                              // Capture on viewport so existing move/up handlers keep working
+                              viewport.setPointerCapture(e.pointerId);
+                              setHint(
+                                cropSystemRef.current === "fixed-size"
+                                  ? `Resize ${h.id} · ratio locked · Enter confirms → ${cropFixedRef.current.w}×${cropFixedRef.current.h}`
+                                  : `Resize ${h.id} · drag handle`,
+                              );
+                            }}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
                     {tool === "type" && textLayer.active && hasImage ? (
                       <div
                         className="absolute z-20"
