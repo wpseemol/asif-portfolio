@@ -323,12 +323,20 @@ a {
   overflow: hidden;
 }
 
+.demo-canvas-pad {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .demo-viewport {
-  flex: none !important;
-  height: var(--demo-h, 320px) !important;
-  min-height: var(--demo-h, 320px) !important;
-  max-height: var(--demo-h, 320px) !important;
+  /* Fill the pad; --demo-h is an upper bound so we never cover the inspector */
+  flex: 1 1 auto !important;
   width: 100%;
+  height: 100% !important;
+  min-height: 120px !important;
+  max-height: var(--demo-h, 320px) !important;
   opacity: 1 !important;
   visibility: visible !important;
   transition: none;
@@ -408,10 +416,15 @@ a {
 }
 
 .demo-service-bottom {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   min-height: 44px;
+  max-height: 42%;
   box-sizing: border-box;
-  z-index: 2;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* Keep below the canvas so expanded ads never steal bottom crop handles */
+  z-index: 0;
+  position: relative;
 }
 
 .demo-service-aside {
@@ -430,12 +443,29 @@ a {
 }
 
 .demo-inspector-panel {
+  position: relative;
+  z-index: 0;
   min-height: 0;
   height: 100%;
   max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* Stacked (narrow) layout: keep canvas above options; cap options height */
+@media (max-width: 1023px) {
+  .vip-photoshop .demo-main .grid,
+  .vip-illustrator .demo-main .grid,
+  .vip-premiere .demo-main .grid {
+    grid-template-rows: minmax(140px, 1fr) minmax(0, 42%);
+  }
+
+  .vip-photoshop .demo-inspector-panel,
+  .vip-illustrator .demo-inspector-panel,
+  .vip-premiere .demo-inspector-panel {
+    max-height: 42%;
+  }
 }
 
 /* Let the inspector column shrink inside the editor grid */
@@ -458,6 +488,8 @@ a {
 .vip-photoshop .demo-main,
 .vip-illustrator .demo-main,
 .vip-premiere .demo-main {
+  position: relative;
+  z-index: 1;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;

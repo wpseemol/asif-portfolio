@@ -257,7 +257,8 @@ export function DemoServiceAside({ tool }: { tool: Tool }) {
 
 export function DemoServiceBottom({ tool }: { tool: Tool }) {
   const data = copy[tool];
-  const [open, setOpen] = useState(true);
+  // Start collapsed so the canvas (esp. bottom crop handles) stays usable
+  const [open, setOpen] = useState(false);
 
   return (
     <div className="demo-service-bottom shrink-0 border-t border-white/10 bg-black/55">

@@ -139,15 +139,17 @@ function hitTestCropHandle(
   pad: number,
 ): CropHandle | null {
   const { x: cx, y: cy, w, h } = crop;
+  // Match DOM inset handles (inside the box) so bottom SE/SW/S stay hittable
+  const inset = Math.min(10, Math.max(4, Math.min(w, h) * 0.08));
   const pts: { id: CropHandle; hx: number; hy: number }[] = [
-    { id: "nw", hx: cx, hy: cy },
-    { id: "n", hx: cx + w / 2, hy: cy },
-    { id: "ne", hx: cx + w, hy: cy },
-    { id: "e", hx: cx + w, hy: cy + h / 2 },
-    { id: "se", hx: cx + w, hy: cy + h },
-    { id: "s", hx: cx + w / 2, hy: cy + h },
-    { id: "sw", hx: cx, hy: cy + h },
-    { id: "w", hx: cx, hy: cy + h / 2 },
+    { id: "nw", hx: cx + inset, hy: cy + inset },
+    { id: "n", hx: cx + w / 2, hy: cy + inset },
+    { id: "ne", hx: cx + w - inset, hy: cy + inset },
+    { id: "e", hx: cx + w - inset, hy: cy + h / 2 },
+    { id: "se", hx: cx + w - inset, hy: cy + h - inset },
+    { id: "s", hx: cx + w / 2, hy: cy + h - inset },
+    { id: "sw", hx: cx + inset, hy: cy + h - inset },
+    { id: "w", hx: cx + inset, hy: cy + h / 2 },
   ];
   let best: CropHandle | null = null;
   let bestDist = pad;
@@ -1580,7 +1582,11 @@ export default function PhotoshopDemo({ switcher }: Props) {
         handle,
       };
       setViewportCursor(HANDLE_CURSOR_CSS[handle]);
-      viewport.setPointerCapture(e.pointerId);
+      try {
+        viewport.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore — drag still tracks while pointer stays over viewport */
+      }
       setHint(
         cropSystemRef.current === "fixed-size"
           ? `Fixed Size ${cropFixedRef.current.w}×${cropFixedRef.current.h} · resize keeps ratio · Enter to confirm`
@@ -1605,6 +1611,78 @@ export default function PhotoshopDemo({ switcher }: Props) {
     };
     setViewportCursor(mode === "move" ? "move" : "crosshair");
     viewport.setPointerCapture(e.pointerId);
+  };
+
+  const applyCropResizeAt = (x: number, y: number) => {
+    const drag = dragRef.current;
+    const canvas = canvasRef.current;
+    if (!canvas || drag.mode !== "resize" || !drag.handle) return;
+    const img = sourceRef.current;
+    const system = cropSystemRef.current;
+    // Fixed Size / Fixed Ratio / presets: lock aspect from W÷H (or preset)
+    // Output W×H inputs stay as the confirm target for Fixed Size
+    const aspect =
+      system === "free"
+        ? null
+        : img
+          ? getCropAspect(
+              img,
+              system,
+              cropFixedRef.current.w,
+              cropFixedRef.current.h,
+            )
+          : cropFixedRef.current.w / Math.max(1, cropFixedRef.current.h);
+    const next = resizeCropFromHandle(
+      drag.origin,
+      drag.handle,
+      x,
+      y,
+      canvas.width,
+      canvas.height,
+      aspect,
+    );
+    setCrop(next);
+    if (system === "fixed-ratio") {
+      const fit = fitScaleRef.current || 1;
+      const iw = Math.max(1, Math.round(next.w / fit));
+      const ih = Math.max(1, Math.round(next.h / fit));
+      setCropFixedW(iw);
+      setCropFixedH(ih);
+      cropFixedRef.current = { w: iw, h: ih };
+    }
+  };
+
+  const beginCropHandleResize = (
+    handle: CropHandle,
+    e: React.PointerEvent<HTMLElement>,
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!crop) return;
+    pushHistory();
+    const { x, y } = pointerPos(e);
+    dragRef.current = {
+      mode: "resize",
+      startX: x,
+      startY: y,
+      origin: { ...crop },
+      panOrigin: { ...panRef.current },
+      handle,
+    };
+    setViewportCursor(HANDLE_CURSOR_CSS[handle]);
+    // Capture on the handle itself — viewport capture throws when the
+    // event target is a child button (InvalidStateError), which left
+    // SE/SW/S drags dead after pointerdown.
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* window listeners below still drive the gesture */
+    }
+    setHint(
+      cropSystemRef.current === "fixed-size"
+        ? `Resize ${handle} · ratio locked · Enter confirms → ${cropFixedRef.current.w}×${cropFixedRef.current.h}`
+        : `Resize ${handle} · drag handle`,
+    );
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1659,39 +1737,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     }
 
     if (drag.mode === "resize" && drag.handle) {
-      const img = sourceRef.current;
-      const system = cropSystemRef.current;
-      // Fixed Size / Fixed Ratio / presets: lock aspect from W÷H (or preset)
-      // Output W×H inputs stay as the confirm target for Fixed Size
-      const aspect =
-        system === "free"
-          ? null
-          : img
-            ? getCropAspect(
-                img,
-                system,
-                cropFixedRef.current.w,
-                cropFixedRef.current.h,
-              )
-            : cropFixedRef.current.w / Math.max(1, cropFixedRef.current.h);
-      const next = resizeCropFromHandle(
-        drag.origin,
-        drag.handle,
-        x,
-        y,
-        canvas.width,
-        canvas.height,
-        aspect,
-      );
-      setCrop(next);
-      if (system === "fixed-ratio") {
-        const fit = fitScaleRef.current || 1;
-        const iw = Math.max(1, Math.round(next.w / fit));
-        const ih = Math.max(1, Math.round(next.h / fit));
-        setCropFixedW(iw);
-        setCropFixedH(ih);
-        cropFixedRef.current = { w: iw, h: ih };
-      }
+      applyCropResizeAt(x, y);
       return;
     }
 
@@ -2415,7 +2461,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
             onSelect={selectTool}
           />
           <div className="grid min-h-0 min-w-0 flex-1 gap-0 lg:grid-cols-[1fr_220px]">
-            <div className="demo-canvas-pad relative flex min-h-0 flex-col bg-[#2b2b2b] p-2 md:p-3">
+            <div className="demo-canvas-pad relative z-[1] flex min-h-0 min-w-0 flex-col bg-[#2b2b2b] p-2 md:p-3">
               {allMinimized || activeDoc?.minimized ? (
                 <div className="demo-viewport relative flex flex-col items-center justify-center gap-3 border border-white/10 bg-[#1e1e1e] text-center">
                   <p className="rounded-sm bg-black/55 px-3 py-1.5 text-sm text-white/85">
@@ -2494,39 +2540,29 @@ export default function PhotoshopDemo({ switcher }: Props) {
                             type="button"
                             aria-label={`Resize crop ${h.id}`}
                             title={`Resize ${h.id}`}
-                            className="pointer-events-auto absolute z-30 size-5 border-2 border-[#31a8ff] bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.45)] hover:brightness-110"
+                            className="pointer-events-auto absolute z-30 size-6 border-2 border-[#31a8ff] bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.45)] hover:brightness-110"
                             style={{
                               left: h.left,
                               top: h.top,
                               transform: h.transform,
                               cursor: HANDLE_CURSOR_CSS[h.id],
-                              // Extra hit area without overflowing the crop box
                               touchAction: "none",
                             }}
-                            onPointerDown={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              const viewport = viewportRef.current;
-                              if (!viewport || !crop) return;
-                              pushHistory();
+                            onPointerDown={(e) =>
+                              beginCropHandleResize(h.id, e)
+                            }
+                            onPointerMove={(e) => {
+                              if (
+                                dragRef.current.mode !== "resize" ||
+                                dragRef.current.handle !== h.id
+                              ) {
+                                return;
+                              }
                               const { x, y } = pointerPos(e);
-                              dragRef.current = {
-                                mode: "resize",
-                                startX: x,
-                                startY: y,
-                                origin: { ...crop },
-                                panOrigin: { ...panRef.current },
-                                handle: h.id,
-                              };
-                              setViewportCursor(HANDLE_CURSOR_CSS[h.id]);
-                              // Capture on viewport so existing move/up handlers keep working
-                              viewport.setPointerCapture(e.pointerId);
-                              setHint(
-                                cropSystemRef.current === "fixed-size"
-                                  ? `Resize ${h.id} · ratio locked · Enter confirms → ${cropFixedRef.current.w}×${cropFixedRef.current.h}`
-                                  : `Resize ${h.id} · drag handle`,
-                              );
+                              applyCropResizeAt(x, y);
                             }}
+                            onPointerUp={onPointerUp}
+                            onPointerCancel={onPointerUp}
                           />
                         ))}
                       </div>

@@ -105,9 +105,11 @@ export default function InteractiveStudios() {
       shell.style.setProperty("--editor-chrome", `${chrome}px`);
       shell.style.setProperty("--editor-h", `${editorH}px`);
       shell.querySelectorAll<HTMLElement>(".demo-viewport").forEach((el) => {
-        el.style.height = `${rh}px`;
-        el.style.minHeight = `${rh}px`;
-        el.style.maxHeight = `${rh}px`;
+        // Let CSS flex + max-height:var(--demo-h) size the canvas inside the pad
+        // so it cannot overflow onto the options inspector / bottom crop handles.
+        el.style.height = "";
+        el.style.minHeight = "";
+        el.style.maxHeight = "";
         el.style.opacity = "1";
         el.style.visibility = "visible";
       });
@@ -254,9 +256,9 @@ export default function InteractiveStudios() {
       shell.style.setProperty("--editor-chrome", `${chrome}px`);
       shell.style.setProperty("--editor-h", `${editorH}px`);
       shell.querySelectorAll<HTMLElement>(".demo-viewport").forEach((el) => {
-        el.style.height = `${Math.round(h)}px`;
-        el.style.minHeight = `${Math.round(h)}px`;
-        el.style.maxHeight = `${Math.round(h)}px`;
+        el.style.height = "";
+        el.style.minHeight = "";
+        el.style.maxHeight = "";
         el.style.opacity = "1";
         el.style.visibility = "visible";
       });
