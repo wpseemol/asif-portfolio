@@ -98,8 +98,24 @@ function persist(state: IllustratorState) {
   });
 }
 
+function defaultState(): IllustratorState {
+  const doc = makeDoc({ id: "ai-logo-1", title: "Logo-1" });
+  return {
+    docs: [doc],
+    activeId: doc.id,
+    tool: "select",
+    editingField: null,
+  };
+}
+
+/** Pure default for SSR / first paint — hydrate from storage after mount. */
 function bootstrap(): IllustratorState {
-  const saved = typeof window !== "undefined" ? loadStored() : null;
+  return defaultState();
+}
+
+export function hydrateIllustratorFromStorage(): IllustratorState | null {
+  if (typeof window === "undefined") return null;
+  const saved = loadStored();
   if (saved?.docs && Array.isArray(saved.docs) && saved.docs.length > 0) {
     return {
       docs: saved.docs.slice(0, MAX_DOCS),
@@ -108,7 +124,6 @@ function bootstrap(): IllustratorState {
       editingField: null,
     };
   }
-  // Migrate single-doc v1 if present
   const legacy = readDemoStorage<{
     present?: AiArt;
     past?: AiArt[];
@@ -117,6 +132,7 @@ function bootstrap(): IllustratorState {
   }>("illustrator-redux-v1");
   if (legacy?.present) {
     const doc = makeDoc({
+      id: "ai-logo-1",
       title: "Logo-1",
       present: legacy.present,
       past: legacy.past ?? [],
@@ -129,13 +145,7 @@ function bootstrap(): IllustratorState {
       editingField: null,
     };
   }
-  const doc = makeDoc({ title: "Logo-1" });
-  return {
-    docs: [doc],
-    activeId: doc.id,
-    tool: "select",
-    editingField: null,
-  };
+  return null;
 }
 
 const initialState: IllustratorState = bootstrap();
@@ -145,7 +155,8 @@ const illustratorSlice = createSlice({
   initialState,
   reducers: {
     hydrateFromStorage(state) {
-      const next = bootstrap();
+      const next = hydrateIllustratorFromStorage();
+      if (!next) return;
       state.docs = next.docs;
       state.activeId = next.activeId;
       state.tool = next.tool;
