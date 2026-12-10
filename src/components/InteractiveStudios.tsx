@@ -7,6 +7,7 @@ import type { DemoTab } from "./demos/DemoEditorSwitch";
 import IllustratorDemo from "./demos/IllustratorDemo";
 import PhotoshopDemo from "./demos/PhotoshopDemo";
 import PremiereDemo from "./demos/PremiereDemo";
+import { useStoreReady } from "@/store/StoreProvider";
 
 const EDGE = 12;
 const BOTTOM_GAP = 5; // keep only ~5px free under the editor in full view
@@ -72,6 +73,7 @@ export default function InteractiveStudios() {
   const shellRef = useRef<HTMLDivElement>(null);
   const badgeRef = useRef<HTMLParagraphElement>(null);
   const [tab, setTab] = useState<DemoTab>("photoshop");
+  const storeReady = useStoreReady();
 
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
@@ -309,7 +311,13 @@ export default function InteractiveStudios() {
               <PhotoshopDemo switcher={switcher} />
             ) : null}
             {tab === "illustrator" ? (
-              <IllustratorDemo switcher={switcher} />
+              storeReady ? (
+                <IllustratorDemo switcher={switcher} />
+              ) : (
+                <div className="flex min-h-[360px] items-center justify-center border border-white/10 bg-[#1a1a1a] text-sm text-white/55">
+                  Loading Illustrator…
+                </div>
+              )
             ) : null}
             {tab === "premiere" ? (
               <PremiereDemo switcher={switcher} />
