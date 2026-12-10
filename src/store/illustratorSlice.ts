@@ -61,7 +61,7 @@ function makeDoc(
 ): AiDocument {
   const n = Math.floor(Math.random() * 900) + 100;
   return {
-    id: partial?.id ?? `ai-${Date.now()}-${n}`,
+    id: partial?.id ?? `ai-${n}-${Math.floor(Math.random() * 1e6)}`,
     title: partial?.title ?? "Untitled-1",
     minimized: partial?.minimized ?? false,
     present: cloneArt(partial?.present ?? AI_INITIAL),

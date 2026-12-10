@@ -13,6 +13,7 @@ import DemoToolRail, {
   illustratorToolGroups,
 } from "@/components/demos/DemoToolRail";
 import DemoDocumentTabs from "@/components/demos/DemoDocumentTabs";
+import SoftScrollPanel from "@/components/demos/SoftScrollPanel";
 import UndoRedoButtons from "@/components/demos/UndoRedoButtons";
 import { useModifierKeys } from "@/hooks/useModifierKeys";
 import { downloadDataUrl, stockIcons } from "@/lib/demo-assets";
@@ -275,8 +276,6 @@ export default function IllustratorDemo({ switcher }: Props) {
   const tagLabel = tagline.trim()
     ? tagline.toUpperCase().slice(0, 16)
     : "";
-  const displayBrand = brandLabel || "BRAND";
-  const displayTag = tagLabel || "STUDIO";
   const zoomPercent = Math.round(zoom * 100);
 
   const downloadSvg = () => {
@@ -826,7 +825,9 @@ export default function IllustratorDemo({ switcher }: Props) {
               )}
             </div>
 
-            <aside className="space-y-5 overflow-x-hidden border-t border-white/10 bg-[#2a2a2a] p-4 lg:border-l lg:border-t-0">
+            <aside className="demo-inspector-panel overflow-x-hidden border-t border-white/10 bg-[#2a2a2a] lg:border-l lg:border-t-0">
+              <SoftScrollPanel accent="#5eead4" className="p-4">
+              <div className="space-y-5">
               <label className="block text-[11px] uppercase tracking-[0.2em] text-[#5eead4]/80">
                 Brand text
                 <input
@@ -1013,6 +1014,8 @@ export default function IllustratorDemo({ switcher }: Props) {
                   </li>
                 </ul>
               </div>
+              </div>
+              </SoftScrollPanel>
             </aside>
           </div>
         </div>

@@ -13,6 +13,7 @@ import DemoToolRail, {
   photoshopToolGroups,
 } from "@/components/demos/DemoToolRail";
 import DemoDocumentTabs from "@/components/demos/DemoDocumentTabs";
+import SoftScrollPanel from "@/components/demos/SoftScrollPanel";
 import UndoRedoButtons from "@/components/demos/UndoRedoButtons";
 import { useModifierKeys } from "@/hooks/useModifierKeys";
 import { downloadDataUrl, stockPhotos } from "@/lib/demo-assets";
@@ -68,6 +69,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const zoomRef = useRef(1);
   const panRef = useRef({ x: 0, y: 0 });
   const fitScaleRef = useRef(1);
+  const [fitScale, setFitScale] = useState(1);
+  const docSeqRef = useRef(1);
   const dragRef = useRef<{
     mode: "move" | "draw" | "pan" | null;
     startX: number;
@@ -229,6 +232,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
           1,
         );
         fitScaleRef.current = fit;
+        setFitScale(fit);
         const w = Math.max(1, Math.floor(img.naturalWidth * fit));
         const h = Math.max(1, Math.floor(img.naturalHeight * fit));
         canvas.width = w;
@@ -429,6 +433,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
 
     const fit = getFitScale(img);
     fitScaleRef.current = fit;
+    setFitScale((prev) => (Math.abs(prev - fit) < 0.0001 ? prev : fit));
     const w = Math.max(1, Math.floor(img.naturalWidth * fit));
     const h = Math.max(1, Math.floor(img.naturalHeight * fit));
     canvas.width = w;
@@ -541,7 +546,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
 
   const initImageView = useCallback(
     (img: HTMLImageElement) => {
-      fitScaleRef.current = getFitScale(img);
+      const fit = getFitScale(img);
+      fitScaleRef.current = fit;
+      setFitScale(fit);
       setCrop(null);
       setZoom(1);
       setPan({ x: 0, y: 0 });
@@ -978,7 +985,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
       return;
     }
     if (docs.length >= 6) return;
-    const id = `ps-${stockId}-${Date.now()}`;
+    docSeqRef.current += 1;
+    const id = `ps-${stockId}-${docSeqRef.current}`;
     setDocs((prev) => [
       ...prev.map((d) => ({ ...d, minimized: false })),
       { id, title: `${label}.jpg`, stockId, minimized: false },
@@ -1029,7 +1037,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
 
   const openNewDoc = () => {
     if (docs.length >= 6) return;
-    const id = `ps-new-${Date.now()}`;
+    docSeqRef.current += 1;
+    const id = `ps-new-${docSeqRef.current}`;
     const title = `Untitled-${docs.length + 1}.psd`;
     setDocs((prev) => [
       ...prev.map((d) => ({ ...d, minimized: false })),
@@ -1055,7 +1064,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
     setHint("Reset · Original palette · brightness & contrast 0");
   }, [brightness, contrast, paletteId, pushHistory]);
 
-  const actualPercent = Math.round(zoom * fitScaleRef.current * 100);
+  const actualPercent = Math.round(zoom * fitScale * 100);
 
   return (
     <div className="vip-photoshop overflow-hidden rounded-sm border border-white/10 bg-[var(--vip-deep)] text-white shadow-[0_0_60px_var(--vip-glow)]">
@@ -1362,7 +1371,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
               )}
             </div>
 
-            <aside className="space-y-5 border-t border-white/10 bg-black/35 p-4 lg:border-l lg:border-t-0">
+            <aside className="demo-inspector-panel border-t border-white/10 bg-black/35 lg:border-l lg:border-t-0">
+              <SoftScrollPanel accent="#31a8ff" className="p-4">
+              <div className="space-y-5">
               <div>
                 <p className="text-[11px] uppercase tracking-[0.22em] text-[#31a8ff]/80">
                   Color palettes
@@ -1460,6 +1471,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
                   </li>
                 </ul>
               </div>
+              </div>
+              </SoftScrollPanel>
             </aside>
           </div>
         </div>

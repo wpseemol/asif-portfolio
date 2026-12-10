@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import MagneticButton from "@/components/MagneticButton";
+import SoftScrollPanel from "@/components/demos/SoftScrollPanel";
 
 type Tool = "photoshop" | "illustrator" | "premiere";
 
@@ -133,38 +134,49 @@ export function DemoServiceAside({ tool }: { tool: Tool }) {
       </button>
 
       {open ? (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
-          <p className="text-sm leading-snug text-white/85">{data.title}</p>
-          <p className="mt-2 text-[10px] uppercase tracking-[0.16em] text-white/40">
-            Primary · {data.primary}
-          </p>
-          <ul className="mt-3 space-y-2">
-            {data.items.map((item) => (
-              <li key={item.label}>
-                <Link
-                  href={item.href}
-                  className="block truncate border border-white/10 px-2.5 py-2 text-xs text-white/80 transition-colors hover:border-white/30 hover:text-white"
-                >
-                  {item.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-auto flex flex-col gap-2 pt-4">
-            <PrimaryContactButton
-              href={data.contactHref}
-              primary={data.primary}
-              className="w-full justify-center"
-            />
-            <MagneticButton
-              href={data.ctaHref}
-              variant="stroke"
-              className="w-full px-3 py-2 text-xs"
-            >
-              {data.ctaLabel}
-            </MagneticButton>
+        <SoftScrollPanel
+          accent={
+            tool === "photoshop"
+              ? "#31a8ff"
+              : tool === "illustrator"
+                ? "#5eead4"
+                : "#a5b4fc"
+          }
+          className="min-h-0 flex-1"
+        >
+          <div className="flex min-h-0 flex-col p-3 pb-6">
+            <p className="text-sm leading-snug text-white/85">{data.title}</p>
+            <p className="mt-2 text-[10px] uppercase tracking-[0.16em] text-white/40">
+              Primary · {data.primary}
+            </p>
+            <ul className="mt-3 space-y-2">
+              {data.items.map((item) => (
+                <li key={item.label}>
+                  <Link
+                    href={item.href}
+                    className="block truncate border border-white/10 px-2.5 py-2 text-xs text-white/80 transition-colors hover:border-white/30 hover:text-white"
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 flex flex-col gap-2">
+              <PrimaryContactButton
+                href={data.contactHref}
+                primary={data.primary}
+                className="w-full justify-center"
+              />
+              <MagneticButton
+                href={data.ctaHref}
+                variant="stroke"
+                className="w-full px-3 py-2 text-xs"
+              >
+                {data.ctaLabel}
+              </MagneticButton>
+            </div>
           </div>
-        </div>
+        </SoftScrollPanel>
       ) : (
         <div className="flex flex-1 flex-col items-center gap-2 py-3">
           <PrimaryContactButton
