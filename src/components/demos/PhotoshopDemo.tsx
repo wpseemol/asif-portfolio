@@ -208,49 +208,62 @@ export default function PhotoshopDemo({ switcher }: Props) {
     [zoomAtCenter],
   );
 
-  // Wheel zoom only inside viewport; Ctrl/Space+wheel. Keeps center when using Space.
+  const zoomToward = useCallback((clientX: number, clientY: number, direction: 1 | -1) => {
+    const viewport = viewportRef.current;
+    if (!viewport || !sourceRef.current) return;
+    const factor = direction > 0 ? 1.14 : 1 / 1.14;
+    const oldZoom = zoomRef.current;
+    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, oldZoom * factor));
+    if (z === oldZoom) return;
+    const rect = viewport.getBoundingClientRect();
+    const mx = clientX - rect.left - rect.width / 2;
+    const my = clientY - rect.top - rect.height / 2;
+    const ratio = z / oldZoom;
+    setZoom(z);
+    setPan({
+      x: mx - (mx - panRef.current.x) * ratio,
+      y: my - (my - panRef.current.y) * ratio,
+    });
+  }, []);
+
+  // Ctrl + mouse wheel/click → zoom in · Alt + mouse → zoom out
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
     const onWheelNative = (e: WheelEvent) => {
       if (!sourceRef.current) return;
-      const zoomGesture =
-        spaceRef.current || e.ctrlKey || e.metaKey || e.altKey || tool === "zoom";
-      if (!zoomGesture) return;
-      e.preventDefault();
-      const direction = e.deltaY > 0 ? -1 : 1;
-      const factor = direction > 0 ? 1.12 : 1 / 1.12;
-      const oldZoom = zoomRef.current;
-      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, oldZoom * factor));
-      if (z === oldZoom) return;
-      // Zoom toward cursor, then user can Center
-      const rect = viewport.getBoundingClientRect();
-      const mx = e.clientX - rect.left - rect.width / 2;
-      const my = e.clientY - rect.top - rect.height / 2;
-      const ratio = z / oldZoom;
-      setZoom(z);
-      setPan({
-        x: mx - (mx - panRef.current.x) * ratio,
-        y: my - (my - panRef.current.y) * ratio,
-      });
+      // While Space is held, block scroll so viewpoint stays on the editor
+      if (spaceRef.current) {
+        e.preventDefault();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        zoomToward(e.clientX, e.clientY, 1);
+        return;
+      }
+      if (e.altKey) {
+        e.preventDefault();
+        zoomToward(e.clientX, e.clientY, -1);
+        return;
+      }
+      if (tool === "zoom") {
+        e.preventDefault();
+        zoomToward(e.clientX, e.clientY, e.deltaY > 0 ? -1 : 1);
+      }
     };
     viewport.addEventListener("wheel", onWheelNative, { passive: false });
     return () => viewport.removeEventListener("wheel", onWheelNative);
-  }, [hasImage, tool]);
+  }, [hasImage, tool, zoomToward]);
 
   const initImageView = useCallback(
-    (img: HTMLImageElement, toolId = tool) => {
+    (img: HTMLImageElement) => {
       fitScaleRef.current = getFitScale(img);
-      const ratio = CROP_PRESETS[toolId] ?? 0.72;
-      if (toolId === "eyedropper" || ratio >= 1) {
-        setCrop(null);
-      } else {
-        setCrop(makeAutoCrop(img, ratio));
-      }
+      setCrop(null);
       setZoom(1);
       setPan({ x: 0, y: 0 });
     },
-    [getFitScale, makeAutoCrop, tool],
+    [getFitScale],
   );
 
   const loadFromSrc = (src: string, stockId?: string) => {
@@ -261,9 +274,11 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setCropped(false);
       setBgRemoved(false);
       if (stockId) setActiveStock(stockId);
-      initImageView(img, "crop");
-      setTool("crop");
-      setHint("Image fitted & centered · Space+drag to move · Fit / Center");
+      initImageView(img);
+      setTool("move");
+      setHint(
+        "Fitted & centered · Space+drag move · Ctrl+wheel zoom in · Alt+wheel zoom out",
+      );
     };
     img.onload = apply;
     img.onerror = () => setHint("Could not load image — try Upload");
@@ -302,15 +317,22 @@ export default function PhotoshopDemo({ switcher }: Props) {
       setCropped(false);
       setBgRemoved(false);
       setActiveStock("");
-      initImageView(img, "crop");
-      setTool("crop");
+      initImageView(img);
+      setTool("move");
       setHint("Uploaded — fitted & centered");
       URL.revokeObjectURL(url);
     };
     img.src = url;
   };
 
-  // Space only when pointer is over the editor — never cancel page scroll otherwise
+  const editorSectionVisible = () => {
+    const el = document.getElementById("studios");
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return r.top < window.innerHeight * 0.92 && r.bottom > 80;
+  };
+
+  // Space while editor is on screen: lock page scroll, keep viewpoint, move image
   useEffect(() => {
     const isTyping = (t: EventTarget | null) => {
       const el = t as HTMLElement | null;
@@ -324,15 +346,23 @@ export default function PhotoshopDemo({ switcher }: Props) {
       );
     };
 
+    const lockScroll = (e: Event) => {
+      if (!spaceRef.current) return;
+      e.preventDefault();
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
 
-      if (e.code === "Space" && !e.repeat) {
-        // Only steal Space while hovering the canvas (or already in move mode)
-        if (!hoverRef.current && !spaceRef.current) return;
+      if (e.code === "Space") {
+        const allow =
+          hoverRef.current || editorSectionVisible() || spaceRef.current;
+        if (!allow) return;
         e.preventDefault();
-        spaceRef.current = true;
-        setSpaceHeld(true);
+        if (!e.repeat) {
+          spaceRef.current = true;
+          setSpaceHeld(true);
+        }
         return;
       }
 
@@ -359,11 +389,15 @@ export default function PhotoshopDemo({ switcher }: Props) {
       }
     };
 
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, { passive: false });
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("wheel", lockScroll, { passive: false });
+    window.addEventListener("touchmove", lockScroll, { passive: false });
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("wheel", lockScroll);
+      window.removeEventListener("touchmove", lockScroll);
     };
   }, [fitView, zoomByStep]);
 
@@ -402,6 +436,16 @@ export default function PhotoshopDemo({ switcher }: Props) {
         panOrigin: { ...panRef.current },
       };
       viewport.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    // Ctrl + click = zoom in · Alt + click = zoom out
+    if (e.ctrlKey || e.metaKey) {
+      zoomToward(e.clientX, e.clientY, 1);
+      return;
+    }
+    if (e.altKey) {
+      zoomToward(e.clientX, e.clientY, -1);
       return;
     }
 
@@ -526,7 +570,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       sourceRef.current = next;
       setBgRemoved(true);
       setCropped(false);
-      initImageView(next, "crop");
+      initImageView(next);
       setHint("Basic BG removed — fitted & centered");
       draw();
     };
@@ -536,20 +580,22 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const selectTool = (id: string) => {
     setTool(id);
     const img = sourceRef.current;
-    if (img && !cropped) {
-      const ratio = CROP_PRESETS[id];
-      if (ratio != null) {
-        if (ratio >= 1) setCrop(null);
-        else setCrop(makeAutoCrop(img, ratio));
-      }
+    // Auto crop only when Crop tool is selected — never leave crop “always on”
+    if (id === "crop" && img && !cropped) {
+      const ratio = CROP_PRESETS.crop ?? 0.72;
+      setCrop(makeAutoCrop(img, ratio));
+      setHint("Crop selected · auto frame · drag handles to adjust");
+    } else if (id === "move") {
+      setHint(
+        "Move · drag image · Space+drag while editor visible locks scroll",
+      );
+    } else if (id === "hand") {
+      setHint("Hand · drag to reposition image");
+    } else if (id === "zoom") {
+      setHint("Zoom · Ctrl+wheel/click in · Alt+wheel/click out");
+    } else {
+      setHint(`${id} selected · Ctrl zoom in · Alt zoom out`);
     }
-    if (id === "crop") setHint("Crop · auto frame applied · drag to adjust");
-    else if (id === "move")
-      setHint("Move · drag image, or hold Space over canvas");
-    else if (id === "hand") setHint("Hand · drag to reposition image");
-    else if (id === "zoom")
-      setHint("Zoom · click or use +/− · Center keeps position");
-    else setHint(`${id} selected · auto crop updated for this tool group`);
   };
 
   const panMode = spaceHeld || tool === "hand" || tool === "move";
@@ -575,7 +621,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
               Photoshop demo
             </p>
             <p className="truncate text-sm text-white/70">
-              Space moves image · Fit / Center · crop · download
+              Space move · Ctrl zoom in · Alt zoom out
             </p>
           </div>
           {switcher ? (

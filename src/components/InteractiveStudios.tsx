@@ -215,8 +215,8 @@ export default function InteractiveStudios() {
           </h2>
           <p className="mt-4 text-[var(--fg-muted)]">
             Scroll to expand the editor. Switch apps in the editor header.
-            Hover the canvas, then hold Space and drag to move your image or
-            icon — page scroll stays free.
+            Hold Space while the editor is on screen to lock scroll and drag
+            your image or icon. Ctrl + mouse zooms in, Alt + mouse zooms out.
           </p>
           <p className="mt-3 text-sm text-[var(--fg-muted)]">{tabCopy[tab]}</p>
         </div>

@@ -216,6 +216,15 @@ export default function IllustratorDemo({ switcher }: Props) {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const viewport = viewportRef.current;
     if (!viewport) return;
+    // Ctrl + click zoom in · Alt + click zoom out
+    if (e.ctrlKey || e.metaKey) {
+      zoomByStep(1);
+      return;
+    }
+    if (e.altKey) {
+      zoomByStep(-1);
+      return;
+    }
     // Hand tool pans the artboard view
     if (tool === "hand" || e.button === 1) {
       startPan(e.clientX, e.clientY);
@@ -227,7 +236,14 @@ export default function IllustratorDemo({ switcher }: Props) {
       return;
     }
     // Space (or select/draw tools) moves the logo/icon object
-    if (isSpace() || tool === "select" || tool === "pen" || tool === "type" || tool === "rect" || tool === "ellipse") {
+    if (
+      isSpace() ||
+      tool === "select" ||
+      tool === "pen" ||
+      tool === "type" ||
+      tool === "rect" ||
+      tool === "ellipse"
+    ) {
       objectDrag.current = {
         active: true,
         startX: e.clientX,
@@ -269,7 +285,7 @@ export default function IllustratorDemo({ switcher }: Props) {
               Illustrator demo
             </p>
             <p className="truncate text-sm text-white/70">
-              Space moves icon · Fit / Center · download
+              Space move icon · Ctrl zoom in · Alt zoom out
             </p>
           </div>
           {switcher ? (
