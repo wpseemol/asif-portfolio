@@ -14,9 +14,10 @@ import DemoToolRail, {
 } from "@/components/demos/DemoToolRail";
 import DemoDocumentTabs from "@/components/demos/DemoDocumentTabs";
 import SoftScrollPanel from "@/components/demos/SoftScrollPanel";
+import SaveForWebDialog from "@/components/demos/SaveForWebDialog";
 import UndoRedoButtons from "@/components/demos/UndoRedoButtons";
 import { useModifierKeys } from "@/hooks/useModifierKeys";
-import { downloadDataUrl, stockPhotos } from "@/lib/demo-assets";
+import { stockPhotos } from "@/lib/demo-assets";
 import { photoPalettes } from "@/lib/demo-palettes";
 import { removeBackgroundBasic } from "@/lib/bg-remove";
 import {
@@ -98,17 +99,16 @@ const CROP_SIZE_PRESETS = [
 
 type CropHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
-type DownloadFormat = "jpg" | "jpeg" | "png";
-
-const HANDLE_CURSOR: Record<CropHandle, string> = {
-  nw: "demo-cursor-crop-nwse",
-  se: "demo-cursor-crop-nwse",
-  ne: "demo-cursor-crop-nesw",
-  sw: "demo-cursor-crop-nesw",
-  n: "demo-cursor-crop-ns",
-  s: "demo-cursor-crop-ns",
-  e: "demo-cursor-crop-ew",
-  w: "demo-cursor-crop-ew",
+/** Native CSS cursor values (applied inline so they always show) */
+const HANDLE_CURSOR_CSS: Record<CropHandle, string> = {
+  nw: "nwse-resize",
+  se: "nwse-resize",
+  ne: "nesw-resize",
+  sw: "nesw-resize",
+  n: "ns-resize",
+  s: "ns-resize",
+  e: "ew-resize",
+  w: "ew-resize",
 };
 
 function hitTestCropHandle(
@@ -235,6 +235,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const toolRef = useRef("move");
 
   const [hasImage, setHasImage] = useState(false);
+  const [imageNatural, setImageNatural] = useState({ w: 1, h: 1 });
   const [paletteId, setPaletteId] = useState("cinematic");
   const [crop, setCrop] = useState<CropRect | null>(null);
   const [cropped, setCropped] = useState(false);
@@ -260,12 +261,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
   const [cropFixedH, setCropFixedH] = useState(300);
   const cropSystemRef = useRef<CropSystem>("free");
   const cropFixedRef = useRef({ w: 300, h: 300 });
-  const [cropHoverHandle, setCropHoverHandle] = useState<CropHandle | null>(
-    null,
-  );
-  const [downloadFormat, setDownloadFormat] = useState<DownloadFormat>("jpg");
-  const [downloadQuality, setDownloadQuality] = useState(92);
-  const [downloadScale, setDownloadScale] = useState(100);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveSession, setSaveSession] = useState(0);
+  const cropCursorRef = useRef("crosshair");
   /** True after paint / bake so undo storage embeds pixels, not only stock id */
   const [rasterDirty, setRasterDirty] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
@@ -663,21 +661,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
       const canvasW = Math.max(1, Math.floor(img.naturalWidth * fit));
       const canvasH = Math.max(1, Math.floor(img.naturalHeight * fit));
 
-      if (system === "fixed-size") {
-        let cw = Math.max(8, Math.round(fw * fit));
-        let ch = Math.max(8, Math.round(fh * fit));
-        // Fit inside document if preset is larger than the image
-        const scale = Math.min(1, canvasW / cw, canvasH / ch);
-        cw = Math.max(8, Math.floor(cw * scale));
-        ch = Math.max(8, Math.floor(ch * scale));
-        return {
-          x: Math.floor((canvasW - cw) / 2),
-          y: Math.floor((canvasH - ch) / 2),
-          w: cw,
-          h: ch,
-        };
-      }
-
+      // Fixed Size uses W×H only as output target + aspect lock on the selection
+      // (Photopea: select 777×777 freely at 1:1, confirm → export 100×100)
       const aspect = getCropAspect(img, system, fw, fh);
       const cover = 0.72;
       let cw: number;
@@ -829,7 +814,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = Math.max(1, 1.5 / zoomRef.current);
       ctx.strokeRect(crop.x + 0.5, crop.y + 0.5, crop.w - 1, crop.h - 1);
-      // Large handles so Fixed Size / Free crop is easy with the mouse
+
+      // Corner + edge handles (Fixed Size keeps aspect of W÷H while resizing)
       const handle = Math.max(10, 14 / zoomRef.current);
       ctx.fillStyle = "#ffffff";
       ctx.strokeStyle = "#31a8ff";
@@ -849,14 +835,19 @@ export default function PhotoshopDemo({ switcher }: Props) {
         ctx.strokeRect(hx - handle / 2, hy - handle / 2, handle, handle);
       }
 
-      // Live size readout (image pixels)
+      // Live selection size; Fixed Size also shows target output
       const fit = fitScaleRef.current || 1;
       const iw = Math.max(1, Math.round(crop.w / fit));
       const ih = Math.max(1, Math.round(crop.h / fit));
+      const fixed = cropSystemRef.current === "fixed-size";
+      const twTarget = cropFixedRef.current.w;
+      const thTarget = cropFixedRef.current.h;
+      const label = fixed
+        ? `W: ${iw} px  H: ${ih} px  →  ${twTarget}×${thTarget}`
+        : `W: ${iw} px  H: ${ih} px`;
       ctx.save();
       ctx.font = `${Math.max(10, 11 / zoomRef.current)}px sans-serif`;
       ctx.fillStyle = "rgba(0,0,0,0.7)";
-      const label = `W: ${iw} px  H: ${ih} px`;
       const tw = ctx.measureText(label).width + 10;
       const lx = Math.min(w - tw - 4, crop.x + crop.w + 8);
       const ly = Math.max(14, crop.y + 14);
@@ -1060,6 +1051,10 @@ export default function PhotoshopDemo({ switcher }: Props) {
       const fit = getFitScale(img);
       fitScaleRef.current = fit;
       setFitScale(fit);
+      setImageNatural({
+        w: Math.max(1, img.naturalWidth),
+        h: Math.max(1, img.naturalHeight),
+      });
       setCrop(null);
       setZoom(1);
       setPan({ x: 0, y: 0 });
@@ -1281,6 +1276,16 @@ export default function PhotoshopDemo({ switcher }: Props) {
     return { x, y };
   };
 
+  const setViewportCursor = (cursor: string) => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    if (cropCursorRef.current === cursor && viewport.style.cursor === cursor) {
+      return;
+    }
+    cropCursorRef.current = cursor;
+    viewport.style.cursor = cursor;
+  };
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!hasImage || !sourceRef.current) return;
     const viewport = viewportRef.current;
@@ -1438,8 +1443,13 @@ export default function PhotoshopDemo({ switcher }: Props) {
         panOrigin: { ...panRef.current },
         handle,
       };
+      setViewportCursor(HANDLE_CURSOR_CSS[handle]);
       viewport.setPointerCapture(e.pointerId);
-      setHint("Resize crop · drag handles · Fixed Size updates W×H");
+      setHint(
+        cropSystemRef.current === "fixed-size"
+          ? `Fixed Size ${cropFixedRef.current.w}×${cropFixedRef.current.h} · resize keeps ratio · Enter to confirm`
+          : "Resize crop · corner & edge handles",
+      );
       return;
     }
 
@@ -1449,13 +1459,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       y >= activeCrop.y &&
       y <= activeCrop.y + activeCrop.h;
 
-    // Fixed Size: click inside to move; outside still moves (easy placement)
-    const mode =
-      cropSystemRef.current === "fixed-size"
-        ? "move"
-        : inside
-          ? "move"
-          : "draw";
+    const mode = inside ? "move" : "draw";
     dragRef.current = {
       mode,
       startX: x,
@@ -1463,6 +1467,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       origin: { ...activeCrop },
       panOrigin: { ...panRef.current },
     };
+    setViewportCursor(mode === "move" ? "move" : "crosshair");
     viewport.setPointerCapture(e.pointerId);
   };
 
@@ -1470,12 +1475,21 @@ export default function PhotoshopDemo({ switcher }: Props) {
     const drag = dragRef.current;
     const canvas = canvasRef.current;
 
-    // Hover cursor for crop handles (even when Fixed Size)
+    // Live cursor on crop handles / frame (inline style = reliable)
     if (!drag.mode && tool === "crop" && crop && !cropped && canvas) {
       const { x, y } = pointerPos(e);
       const pad = Math.max(18, 22 / zoomRef.current);
       const handle = hitTestCropHandle(crop, x, y, pad);
-      setCropHoverHandle(handle);
+      if (handle) {
+        setViewportCursor(HANDLE_CURSOR_CSS[handle]);
+        return;
+      }
+      const inside =
+        x >= crop.x &&
+        x <= crop.x + crop.w &&
+        y >= crop.y &&
+        y <= crop.y + crop.h;
+      setViewportCursor(inside ? "move" : "crosshair");
       return;
     }
 
@@ -1511,6 +1525,8 @@ export default function PhotoshopDemo({ switcher }: Props) {
     if (drag.mode === "resize" && drag.handle) {
       const img = sourceRef.current;
       const system = cropSystemRef.current;
+      // Fixed Size / Fixed Ratio / presets: lock aspect from W÷H (or preset)
+      // Output W×H inputs stay as the confirm target for Fixed Size
       const aspect =
         system === "free"
           ? null
@@ -1532,8 +1548,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
         aspect,
       );
       setCrop(next);
-      // Keep Fixed Size W×H in sync with mouse resize (image pixels)
-      if (system === "fixed-size" || system === "fixed-ratio") {
+      if (system === "fixed-ratio") {
         const fit = fitScaleRef.current || 1;
         const iw = Math.max(1, Math.round(next.w / fit));
         const ih = Math.max(1, Math.round(next.h / fit));
@@ -1620,7 +1635,14 @@ export default function PhotoshopDemo({ switcher }: Props) {
     }
   };
 
-  const applyCrop = () => {
+  const cancelCropSelection = useCallback(() => {
+    setCrop(null);
+    setCropped(false);
+    setHint("Crop cancelled · select Crop again or draw a new frame");
+    requestDraw();
+  }, [requestDraw]);
+
+  const applyCrop = useCallback(() => {
     const canvas = canvasRef.current;
     const img = sourceRef.current;
     if (!canvas || !img || !crop || crop.w < 4 || crop.h < 4) {
@@ -1632,76 +1654,75 @@ export default function PhotoshopDemo({ switcher }: Props) {
     const sy = (crop.y / canvas.height) * img.naturalHeight;
     const sw = (crop.w / canvas.width) * img.naturalWidth;
     const sh = (crop.h / canvas.height) * img.naturalHeight;
+
+    // Photopea Fixed Size: selection may be 777×777, output becomes W×H (e.g. 100×100)
+    const fixedOut = cropSystemRef.current === "fixed-size";
+    const outW = fixedOut
+      ? Math.max(1, Math.round(cropFixedRef.current.w))
+      : Math.max(1, Math.floor(sw));
+    const outH = fixedOut
+      ? Math.max(1, Math.round(cropFixedRef.current.h))
+      : Math.max(1, Math.floor(sh));
+
     const out = document.createElement("canvas");
-    out.width = Math.max(1, Math.floor(sw));
-    out.height = Math.max(1, Math.floor(sh));
+    out.width = outW;
+    out.height = outH;
     const octx = out.getContext("2d");
     if (!octx) return;
-    octx.drawImage(img, sx, sy, sw, sh, 0, 0, out.width, out.height);
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = "high";
+    octx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
     const croppedImg = new Image();
     croppedImg.onload = () => {
       sourceRef.current = croppedImg;
       setCrop(null);
       setCropped(true);
       setHasImage(true);
+      setRasterDirty(true);
       initImageView(croppedImg);
-      setHint("Cropped — use Move / Pan · Ctrl+Z undo");
+      setHint(
+        fixedOut
+          ? `Cropped to Fixed Size ${outW}×${outH} · Enter / ✓ confirmed`
+          : `Cropped ${outW}×${outH} · Ctrl+Z undo`,
+      );
       requestDraw();
     };
     croppedImg.onerror = () => setHint("Crop failed — try again");
     croppedImg.src = out.toDataURL("image/png");
+  }, [crop, initImageView, pushHistory, requestDraw]);
+
+  const openSaveDialog = () => {
+    if (!hasImage || !sourceRef.current) return;
+    setSaveSession((n) => n + 1);
+    setSaveOpen(true);
   };
 
-  const downloadEdit = () => {
-    const img = sourceRef.current;
-    if (!img) return;
-    const scale = Math.max(0.25, Math.min(2, downloadScale / 100));
-    const outW = Math.max(1, Math.round(img.naturalWidth * scale));
-    const outH = Math.max(1, Math.round(img.naturalHeight * scale));
-    const out = document.createElement("canvas");
-    out.width = outW;
-    out.height = outH;
-    const ctx = out.getContext("2d");
-    if (!ctx) return;
-
-    const mime =
-      downloadFormat === "png" ? "image/png" : "image/jpeg";
-    // JPEG has no alpha — fill with site background so transparent edits look clean
-    if (mime === "image/jpeg") {
-      const siteBg =
-        getComputedStyle(document.documentElement)
-          .getPropertyValue("--bg")
-          .trim() || "#1e2733";
-      ctx.fillStyle = siteBg;
-      ctx.fillRect(0, 0, outW, outH);
-    } else {
-      ctx.clearRect(0, 0, outW, outH);
-    }
-
-    // Paint at natural size onto a temp canvas, then scale for quality control
-    const temp = document.createElement("canvas");
-    temp.width = img.naturalWidth;
-    temp.height = img.naturalHeight;
-    const tctx = temp.getContext("2d");
-    if (!tctx) return;
-    paintBase(tctx, temp.width, temp.height);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(temp, 0, 0, outW, outH);
-
-    const quality = Math.max(0.4, Math.min(1, downloadQuality / 100));
-    const dataUrl =
-      mime === "image/png"
-        ? out.toDataURL("image/png")
-        : out.toDataURL("image/jpeg", quality);
-    const ext = downloadFormat === "png" ? "png" : downloadFormat;
-    downloadDataUrl(dataUrl, `asif-photoshop-edit.${ext}`);
-    setHint(
-      `Downloaded ${outW}×${outH} · ${ext.toUpperCase()}${
-        mime === "image/jpeg" ? ` · quality ${downloadQuality}%` : ""
-      }`,
-    );
-  };
+  // Enter confirms crop · Escape cancels selection (Photopea-style)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.isContentEditable)
+      ) {
+        return;
+      }
+      if (tool !== "crop" || cropped || !crop) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        applyCrop();
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cancelCropSelection();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tool, cropped, crop, applyCrop, cancelCropSelection]);
 
   const removeBg = () => {
     const img = sourceRef.current;
@@ -1810,7 +1831,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
         setCrop(makeCropFromSystem(img));
       }
       setHint(
-        "Crop ✓ · drag handles to resize · Fixed Size updates W×H · Apply when ready",
+        cropSystemRef.current === "fixed-size"
+          ? `Crop · Fixed Size ${cropFixedRef.current.w}×${cropFixedRef.current.h} · select area · Enter confirms`
+          : "Crop · resize handles · Enter confirms · Esc cancels",
       );
     } else if (id === "move") {
       setHint("Move ✓ · drag to reposition · options on the right");
@@ -1849,12 +1872,6 @@ export default function PhotoshopDemo({ switcher }: Props) {
         ? "demo-cursor-zoom-out"
         : "demo-cursor-zoom-in"
       : "";
-  const cropResizeCursor =
-    tool === "crop" && !cropped && cropHoverHandle
-      ? HANDLE_CURSOR[cropHoverHandle]
-      : tool === "crop" && !cropped && crop
-        ? "demo-cursor-crop-move"
-        : "";
   const cursorClass = panMode
     ? "cursor-grab"
     : moveMode
@@ -1865,11 +1882,9 @@ export default function PhotoshopDemo({ switcher }: Props) {
           ? "cursor-text"
           : tool === "brush" || tool === "eraser" || tool === "eyedropper"
             ? "cursor-crosshair"
-            : cropResizeCursor
-              ? cropResizeCursor
-              : tool === "crop" && !cropped
-                ? "cursor-crosshair"
-                : "cursor-default";
+            : tool === "crop" && !cropped
+              ? "" // crop cursors applied via viewport.style in pointer move
+              : "cursor-default";
 
   const toolTitle =
     (
@@ -2035,16 +2050,54 @@ export default function PhotoshopDemo({ switcher }: Props) {
           >
             Remove BG
           </MagneticButton>
+          {tool === "crop" && crop && !cropped ? (
+            <div className="flex items-center overflow-hidden rounded-sm border border-white/15">
+              <button
+                type="button"
+                title="Cancel crop (Esc)"
+                aria-label="Cancel crop"
+                onClick={cancelCropSelection}
+                className="flex size-8 items-center justify-center text-white/70 transition hover:bg-white/10 hover:text-white"
+              >
+                <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden>
+                  <path
+                    d="M4 4l8 8M12 4 4 12"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+              <button
+                type="button"
+                title="Confirm crop (Enter)"
+                aria-label="Confirm crop"
+                onClick={applyCrop}
+                className="flex size-8 items-center justify-center border-l border-white/15 text-[#31a8ff] transition hover:bg-[#31a8ff]/15"
+              >
+                <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden>
+                  <path
+                    d="M3.5 8.2 6.6 11.2 12.5 4.8"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          ) : (
+            <MagneticButton
+              onClick={applyCrop}
+              disabled={!hasImage || !crop || cropped}
+              variant="stroke"
+              className="px-3 py-2 text-xs tracking-wide"
+            >
+              Apply crop
+            </MagneticButton>
+          )}
           <MagneticButton
-            onClick={applyCrop}
-            disabled={!hasImage || !crop || cropped}
-            variant="stroke"
-            className="px-3 py-2 text-xs tracking-wide"
-          >
-            Apply crop
-          </MagneticButton>
-          <MagneticButton
-            onClick={downloadEdit}
+            onClick={openSaveDialog}
             disabled={!hasImage}
             variant="stroke"
             className="px-3 py-2 text-xs tracking-wide"
@@ -2257,9 +2310,20 @@ export default function PhotoshopDemo({ switcher }: Props) {
                   className={`demo-viewport relative flex items-center justify-center overflow-hidden border border-white/10 bg-[#1e1e1e] ${zoomCursorClass} ${cursorClass} ${panMode ? "active:cursor-grabbing" : ""}`}
                   onPointerEnter={() => {
                     hoverRef.current = true;
+                    if (tool === "crop" && !cropped) {
+                      setViewportCursor(
+                        cropSystemRef.current === "fixed-size"
+                          ? "move"
+                          : "crosshair",
+                      );
+                    }
                   }}
                   onPointerLeave={() => {
                     hoverRef.current = false;
+                    if (viewportRef.current) {
+                      viewportRef.current.style.cursor = "";
+                      cropCursorRef.current = "";
+                    }
                   }}
                   onPointerDown={onPointerDown}
                   onPointerMove={onPointerMove}
@@ -2270,11 +2334,13 @@ export default function PhotoshopDemo({ switcher }: Props) {
                     className="relative origin-center will-change-transform"
                     style={{
                       transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                      cursor: "inherit",
                     }}
                   >
                     <canvas
                       ref={canvasRef}
                       className="demo-doc-canvas block max-w-none touch-none"
+                      style={{ cursor: "inherit" }}
                     />
                     {tool === "type" && textLayer.active && hasImage ? (
                       <div
@@ -2567,7 +2633,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
                         Mode
                         <select
                           value={cropSystem}
-                          onChange={(e) => {
+                            onChange={(e) => {
                             const next = e.target.value as CropSystem;
                             setCropSystem(next);
                             cropSystemRef.current = next;
@@ -2576,6 +2642,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
                               setCropped(false);
                               setCrop(makeCropFromSystem(img, next));
                             }
+                            setViewportCursor("crosshair");
+                            setHint(
+                              next === "fixed-size"
+                                ? `Fixed Size ${cropFixedRef.current.w}×${cropFixedRef.current.h} · select any size at that ratio · Enter confirms → output ${cropFixedRef.current.w}×${cropFixedRef.current.h}`
+                                : "Crop · hover corners/edges — resize · Enter confirms · Esc cancels",
+                            );
                           }}
                           className="mt-1.5 w-full border border-white/15 bg-[#0a1520] px-2 py-1.5 text-[11px] text-white outline-none focus:border-[#31a8ff]/60"
                         >
@@ -2587,7 +2659,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
                         </select>
                       </label>
 
-                      <div className="flex items-end gap-2">
+                      <div className="flex items-end gap-1.5">
                         <label className="min-w-0 flex-1 text-[10px] uppercase tracking-[0.14em] text-white/40">
                           W
                           <input
@@ -2626,6 +2698,40 @@ export default function PhotoshopDemo({ switcher }: Props) {
                             className="mt-1 w-full border border-white/15 bg-[#0a1520] px-2 py-1.5 font-mono text-[11px] text-white outline-none focus:border-[#31a8ff]/60"
                           />
                         </label>
+                        <button
+                          type="button"
+                          title="Swap W ↔ H"
+                          aria-label="Swap width and height"
+                          onClick={() => {
+                            const w = cropFixedH;
+                            const h = cropFixedW;
+                            setCropFixedW(w);
+                            setCropFixedH(h);
+                            cropFixedRef.current = { w, h };
+                            const img = sourceRef.current;
+                            if (
+                              img &&
+                              (cropSystem === "fixed-size" ||
+                                cropSystem === "fixed-ratio")
+                            ) {
+                              setCropped(false);
+                              setCrop(
+                                makeCropFromSystem(img, cropSystem, w, h),
+                              );
+                            }
+                          }}
+                          className="mb-0.5 flex size-8 shrink-0 items-center justify-center border border-white/15 text-white/60 hover:border-[#31a8ff]/50 hover:text-[#31a8ff]"
+                        >
+                          <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden>
+                            <path
+                              d="M5 4h6M9 2l2 2-2 2M11 12H5M7 10l-2 2 2 2"
+                              stroke="currentColor"
+                              strokeWidth="1.4"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        </button>
                         <label className="min-w-0 flex-1 text-[10px] uppercase tracking-[0.14em] text-white/40">
                           H
                           <input
@@ -2696,7 +2802,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
                                 );
                               }
                               setHint(
-                                `Fixed Size ${preset.w}×${preset.h} · ${preset.label}`,
+                                `Fixed Size ${preset.w}×${preset.h} · select area · Enter → ${preset.w}×${preset.h}`,
                               );
                             }}
                             className={`px-2 py-1.5 text-[10px] tracking-wide ${
@@ -2712,9 +2818,47 @@ export default function PhotoshopDemo({ switcher }: Props) {
                         ))}
                       </div>
 
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          title="Cancel (Esc)"
+                          onClick={cancelCropSelection}
+                          disabled={!crop || cropped}
+                          className="flex size-8 items-center justify-center border border-white/15 text-white/70 disabled:opacity-40 hover:border-white/35 hover:text-white"
+                        >
+                          <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden>
+                            <path
+                              d="M4 4l8 8M12 4 4 12"
+                              stroke="currentColor"
+                              strokeWidth="1.6"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          title="Confirm crop (Enter)"
+                          onClick={applyCrop}
+                          disabled={!crop || cropped}
+                          className="flex h-8 flex-1 items-center justify-center gap-1.5 border border-[#31a8ff]/60 bg-[#31a8ff]/15 text-[10px] uppercase tracking-wider text-[#31a8ff] disabled:opacity-40"
+                        >
+                          <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden>
+                            <path
+                              d="M3.5 8.2 6.6 11.2 12.5 4.8"
+                              stroke="currentColor"
+                              strokeWidth="1.7"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          Confirm
+                        </button>
+                      </div>
+
                       <p className="text-[10px] text-white/45">
-                        Drag blue handles to resize · move inside the frame ·
-                        Fixed Size updates W×H from the mouse
+                        {cropSystem === "fixed-size"
+                          ? `W×H = output size. Select any ${cropFixedW}∶${cropFixedH} area (e.g. 777×777) · Enter / ✓ scales to ${cropFixedW}×${cropFixedH}`
+                          : "Hover corners/edges to resize · Enter confirms · Esc cancels"}
                       </p>
                     </div>
                   ) : null}
@@ -2940,72 +3084,18 @@ export default function PhotoshopDemo({ switcher }: Props) {
 
                       <div className="border-t border-white/10 pt-3">
                         <p className="text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]/80">
-                          Download
+                          Save for web
                         </p>
                         <p className="mt-1 text-[10px] text-white/45">
-                          Format · size · quality
+                          Opens export popup · format · W×H · quality · file size
                         </p>
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {(["jpg", "jpeg", "png"] as const).map((fmt) => (
-                            <button
-                              key={fmt}
-                              type="button"
-                              onClick={() => setDownloadFormat(fmt)}
-                              className={`px-2 py-1.5 text-[10px] uppercase tracking-wide ${
-                                downloadFormat === fmt
-                                  ? "bg-[#31a8ff] text-[#041018]"
-                                  : "border border-white/15 text-white/75"
-                              }`}
-                            >
-                              {fmt}
-                            </button>
-                          ))}
-                        </div>
-                        <label className="mt-3 block text-[11px] uppercase tracking-[0.16em] text-white/55">
-                          Size {downloadScale}%
-                          <input
-                            type="range"
-                            min={25}
-                            max={200}
-                            step={5}
-                            value={downloadScale}
-                            onChange={(e) =>
-                              setDownloadScale(Number(e.target.value))
-                            }
-                            className="mt-2 w-full accent-[#31a8ff]"
-                          />
-                          <span className="mt-1 flex justify-between text-[9px] text-white/35">
-                            <span>Reduce</span>
-                            <span>Increase</span>
-                          </span>
-                        </label>
-                        {downloadFormat !== "png" ? (
-                          <label className="mt-3 block text-[11px] uppercase tracking-[0.16em] text-white/55">
-                            Quality {downloadQuality}%
-                            <input
-                              type="range"
-                              min={40}
-                              max={100}
-                              step={1}
-                              value={downloadQuality}
-                              onChange={(e) =>
-                                setDownloadQuality(Number(e.target.value))
-                              }
-                              className="mt-2 w-full accent-[#31a8ff]"
-                            />
-                          </label>
-                        ) : (
-                          <p className="mt-2 text-[10px] text-white/40">
-                            PNG keeps transparency (after Remove BG)
-                          </p>
-                        )}
                         <button
                           type="button"
                           disabled={!hasImage}
-                          onClick={downloadEdit}
+                          onClick={openSaveDialog}
                           className="mt-3 w-full border border-[#31a8ff]/60 bg-[#31a8ff]/15 px-3 py-2 text-[11px] uppercase tracking-wider text-[#31a8ff] disabled:opacity-40"
                         >
-                          Save {downloadFormat.toUpperCase()}
+                          Open save…
                         </button>
                       </div>
                   </>
@@ -3017,6 +3107,25 @@ export default function PhotoshopDemo({ switcher }: Props) {
         <DemoServiceAside tool="photoshop" />
       </div>
       <DemoServiceBottom tool="photoshop" />
+
+      {saveOpen ? (
+        <SaveForWebDialog
+          key={saveSession}
+          open={saveOpen}
+          onClose={() => setSaveOpen(false)}
+          sourceWidth={imageNatural.w}
+          sourceHeight={imageNatural.h}
+          renderSource={(ctx, w, h) => {
+            paintBase(ctx, w, h);
+          }}
+          defaultName="asif-photoshop-edit"
+          onSaved={({ width, height, format }) => {
+            setHint(
+              `Saved ${width}×${height} · ${format.toUpperCase()} — ready for the web`,
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 }
