@@ -475,9 +475,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
     (
       ctx: CanvasRenderingContext2D,
       layer: TextLayer,
-      opts?: { box?: boolean },
+      opts?: { box?: boolean; skipFill?: boolean },
     ) => {
-      if (!layer.active || !layer.content.trim()) return;
+      if (!layer.active) return;
+      // While floating editor is open, canvas only keeps a light guide (optional)
+      if (opts?.skipFill) return;
+      if (!layer.content.trim()) return;
       const lines = layer.content.split("\n").slice(0, 6);
       const size = Math.max(10, layer.size);
       ctx.save();
@@ -504,15 +507,6 @@ export default function PhotoshopDemo({ switcher }: Props) {
         ctx.setLineDash([4 / zoomRef.current, 3 / zoomRef.current]);
         ctx.strokeRect(bx - pad, layer.y - pad, maxW + pad * 2, boxH + pad * 2);
         ctx.setLineDash([]);
-        ctx.fillStyle = "#31a8ff";
-        const hs = Math.max(4, 6 / zoomRef.current);
-        ctx.fillRect(bx - pad - hs / 2, layer.y - pad - hs / 2, hs, hs);
-        ctx.fillRect(
-          bx + maxW + pad - hs / 2,
-          layer.y + boxH + pad - hs / 2,
-          hs,
-          hs,
-        );
       }
       ctx.restore();
     },
@@ -539,8 +533,11 @@ export default function PhotoshopDemo({ switcher }: Props) {
     canvas.height = h;
     paintBase(ctx, w, h);
 
+    const editingOnImage = tool === "type" && textLayer.active;
+    // Live type uses floating input on the image — skip canvas fill to avoid double text
     paintTextLayer(ctx, textLayer, {
-      box: tool === "type" && textLayer.active,
+      skipFill: editingOnImage,
+      box: false,
     });
 
     // Crop overlay only while Crop tool is active (not Move / Hand / etc.)
@@ -553,7 +550,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
       ctx.rect(crop.x, crop.y, crop.w, crop.h);
       ctx.clip();
       paintBase(ctx, w, h);
-      paintTextLayer(ctx, textLayer, { box: false });
+      paintTextLayer(ctx, textLayer, { skipFill: false, box: false });
       ctx.restore();
       ctx.strokeStyle = "#31a8ff";
       ctx.lineWidth = Math.max(1, 2 / zoomRef.current);
@@ -928,7 +925,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
           x,
           y,
         });
-        setHint("Type · edit Character panel · drag to move · Commit to bake");
+        setHint("Type · edit on image · Character settings on the right");
         queueMicrotask(() => textInputRef.current?.focus());
         return;
       }
@@ -1263,7 +1260,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
           y: Math.max(24, canvas.height * 0.18),
         }));
       }
-      setHint("Type ✓ · Character panel on the right · click canvas to place");
+      setHint("Type ✓ · float box on image · Character + Image edit on right");
       queueMicrotask(() => textInputRef.current?.focus());
     } else if (id === "brush" || id === "eraser") {
       setHint(`${id} ✓ · size & opacity on the right panel`);
@@ -1702,7 +1699,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
                   onPointerCancel={onPointerUp}
                 >
                   <div
-                    className="origin-center will-change-transform"
+                    className="relative origin-center will-change-transform"
                     style={{
                       transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                     }}
@@ -1711,6 +1708,117 @@ export default function PhotoshopDemo({ switcher }: Props) {
                       ref={canvasRef}
                       className="block max-w-none touch-none"
                     />
+                    {tool === "type" && textLayer.active && hasImage ? (
+                      <div
+                        className="absolute z-20"
+                        style={{
+                          left: textLayer.x,
+                          top: textLayer.y,
+                          transform:
+                            textLayer.align === "center"
+                              ? "translateX(-50%)"
+                              : textLayer.align === "right"
+                                ? "translateX(-100%)"
+                                : undefined,
+                        }}
+                        onPointerDown={(e) => {
+                          // Keep typing / move-handle working; don't pan the canvas
+                          e.stopPropagation();
+                        }}
+                      >
+                        <button
+                          type="button"
+                          aria-label="Move text"
+                          title="Drag to move text"
+                          className="absolute -left-3 -top-3 z-10 flex size-5 cursor-move items-center justify-center rounded-sm border border-[#31a8ff] bg-[#031018] text-[#31a8ff]"
+                          onPointerDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const viewport = viewportRef.current;
+                            if (!viewport) return;
+                            const { x, y } = pointerPos(e);
+                            dragRef.current = {
+                              mode: "text",
+                              startX: x,
+                              startY: y,
+                              origin: crop ?? { x: 0, y: 0, w: 0, h: 0 },
+                              panOrigin: { ...panRef.current },
+                              textOrigin: {
+                                x: textLayerRef.current.x,
+                                y: textLayerRef.current.y,
+                              },
+                            };
+                            viewport.setPointerCapture(e.pointerId);
+                          }}
+                        >
+                          <svg
+                            viewBox="0 0 16 16"
+                            className="size-3"
+                            fill="currentColor"
+                          >
+                            <path d="M8 1.5 6 4h4L8 1.5ZM8 14.5 10 12H6l2 2.5ZM1.5 8 4 6v4L1.5 8ZM14.5 8 12 10V6l2.5 2Z" />
+                          </svg>
+                        </button>
+                        <textarea
+                          ref={textInputRef}
+                          value={textLayer.content}
+                          rows={Math.min(
+                            4,
+                            Math.max(1, textLayer.content.split("\n").length),
+                          )}
+                          spellCheck={false}
+                          aria-label="Edit text on image"
+                          placeholder="Type on image…"
+                          onChange={(e) =>
+                            setTextLayer((prev) => ({
+                              ...prev,
+                              active: true,
+                              content: e.target.value.slice(0, 120),
+                            }))
+                          }
+                          onKeyDown={(e) => {
+                            // Enter commits with Ctrl/Cmd; plain Enter makes a new line
+                            if (
+                              (e.key === "Enter" && (e.metaKey || e.ctrlKey)) ||
+                              e.key === "Escape"
+                            ) {
+                              e.preventDefault();
+                              if (e.key === "Escape") {
+                                setHint("Type · keep editing or Commit on right");
+                                return;
+                              }
+                              commitText();
+                            }
+                          }}
+                          className="demo-ps-float-type block min-w-[7rem] max-w-[18rem] resize-none overflow-hidden rounded-sm border border-dashed border-[#31a8ff] bg-[#00080e]/55 px-2 py-1 shadow-[0_0_0_1px_rgba(49,168,255,0.25)] outline-none backdrop-blur-[2px] placeholder:text-white/35"
+                          style={{
+                            fontSize: textLayer.size,
+                            fontWeight: textLayer.weight,
+                            color: textLayer.color,
+                            textAlign: textLayer.align,
+                            lineHeight: 1.2,
+                            caretColor: textLayer.color,
+                            fontFamily:
+                              '"Segoe UI", system-ui, sans-serif',
+                          }}
+                        />
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <span className="rounded-sm bg-[#31a8ff]/20 px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[#31a8ff]">
+                            Live type
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              commitText();
+                            }}
+                            className="rounded-sm bg-[#31a8ff] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#041018]"
+                          >
+                            Commit
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                   {!hasImage ? (
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#00080e]/80 px-4 text-center">
@@ -1720,7 +1828,11 @@ export default function PhotoshopDemo({ switcher }: Props) {
                       </p>
                     </div>
                   ) : null}
-                  {tool === "zoom" ? (
+                  {tool === "type" && textLayer.active ? (
+                    <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#31a8ff]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#31a8ff]">
+                      Type on image · Character settings on the right
+                    </span>
+                  ) : tool === "zoom" ? (
                     <span className="pointer-events-none absolute left-3 top-3 rounded-sm bg-[#31a8ff]/20 px-2 py-1 text-[10px] uppercase tracking-wider text-[#31a8ff]">
                       {zoomOutCursor
                         ? "Zoom out · Alt"
@@ -1756,23 +1868,18 @@ export default function PhotoshopDemo({ switcher }: Props) {
                       <p className="text-[11px] uppercase tracking-[0.2em] text-[#31a8ff]">
                         Character
                       </p>
-                      <label className="block text-[11px] uppercase tracking-[0.16em] text-white/55">
-                        Text
-                        <textarea
-                          ref={textInputRef}
-                          value={textLayer.content}
-                          rows={3}
-                          onChange={(e) =>
-                            setTextLayer((prev) => ({
-                              ...prev,
-                              active: true,
-                              content: e.target.value.slice(0, 120),
-                            }))
-                          }
-                          className="mt-2 w-full resize-none border border-white/15 bg-black/30 px-2.5 py-2 text-sm text-white outline-none focus:border-[#31a8ff]"
-                          placeholder="Type here…"
-                        />
-                      </label>
+                      <p className="text-[11px] leading-relaxed text-white/65">
+                        Type in the floating box on the photo — same idea as
+                        Photoshop Type. Style it here, then Commit.
+                      </p>
+                      <div className="rounded-sm border border-white/10 bg-black/25 px-2.5 py-2">
+                        <p className="text-[10px] uppercase tracking-[0.16em] text-white/40">
+                          On image
+                        </p>
+                        <p className="mt-1 truncate font-mono text-sm text-white/85">
+                          {textLayer.content || "Type on image…"}
+                        </p>
+                      </div>
                       <label className="block text-[11px] uppercase tracking-[0.16em] text-white/55">
                         Size {textLayer.size}px
                         <input
@@ -1872,10 +1979,12 @@ export default function PhotoshopDemo({ switcher }: Props) {
                       >
                         Commit text
                       </button>
-                      <p className="text-[10px] leading-relaxed text-white/45">
-                        Click canvas to place · drag box to move · Commit bakes
-                        text into the photo
-                      </p>
+                      <ul className="space-y-1 text-[10px] leading-relaxed text-white/45">
+                        <li>1. Click photo to place type</li>
+                        <li>2. Type in the floating field</li>
+                        <li>3. Drag the blue handle to move</li>
+                        <li>4. Commit to bake into the image</li>
+                      </ul>
                     </div>
                   ) : null}
 
@@ -2045,10 +2154,16 @@ export default function PhotoshopDemo({ switcher }: Props) {
                     </div>
                   ) : null}
 
-                  {tool === "move" || tool === "brush" || tool === "type" ? (
-                    <>
+                  {/* Image editing always available — learn color grade like Photoshop */}
+                  <>
                       <div>
                         <p className="text-[11px] uppercase tracking-[0.22em] text-[#31a8ff]/80">
+                          Image edit
+                        </p>
+                        <p className="mt-1 text-[10px] text-white/45">
+                          Palettes & tone — try these while you learn Type
+                        </p>
+                        <p className="mt-3 text-[11px] uppercase tracking-[0.22em] text-[#31a8ff]/80">
                           Color palettes
                         </p>
                         <ul className="mt-3 space-y-2">
@@ -2129,8 +2244,7 @@ export default function PhotoshopDemo({ switcher }: Props) {
                           className="mt-2 w-full accent-[#31a8ff]"
                         />
                       </label>
-                    </>
-                  ) : null}
+                  </>
                 </div>
               </SoftScrollPanel>
             </aside>
