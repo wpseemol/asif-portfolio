@@ -222,7 +222,6 @@ function ServiceAdRotator({ tool }: { tool: Tool }) {
 }
 
 export function DemoServiceAside({ tool }: { tool: Tool }) {
-  const data = copy[tool];
   const [open, setOpen] = useState(true);
   const accent = ACCENT[tool];
 
@@ -249,23 +248,9 @@ export function DemoServiceAside({ tool }: { tool: Tool }) {
         <SoftScrollPanel accent={accent} className="min-h-0 flex-1">
           <div className="flex min-h-0 flex-col gap-4 p-3 pb-6">
             <ServiceAdRotator tool={tool} />
-
-            <div className="mt-auto border-t border-white/10 pt-3">
-              <p className="text-sm leading-snug text-white/85">{data.title}</p>
-              <div className="mt-3">
-                <PrimeServicesButton
-                  href={data.contactHref}
-                  className="w-full"
-                />
-              </div>
-            </div>
           </div>
         </SoftScrollPanel>
-      ) : (
-        <div className="flex flex-1 flex-col items-center gap-2 py-3">
-          <PrimeServicesButton href={data.contactHref} compact />
-        </div>
-      )}
+      ) : null}
     </aside>
   );
 }
