@@ -74,18 +74,6 @@ html.dark {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-body);
-  --animate-demo-service-ad: demo-service-ad-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
-
-  @keyframes demo-service-ad-in {
-    from {
-      opacity: 0;
-      transform: translateY(14px) scale(0.98);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
 }
 
 html {
@@ -362,19 +350,19 @@ a {
   background: #2b2b2b;
 }
 
-@keyframes demo-service-ad-in {
+@keyframes demo-service-ad-from-right {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.98);
+    transform: translateX(28px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateX(0) scale(1);
   }
 }
 
-.demo-service-ad-enter {
-  animation: demo-service-ad-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+.demo-service-ad-from-right {
+  animation: demo-service-ad-from-right 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Zoom tool: in vs out (Alt / Shift) */
