@@ -51,13 +51,12 @@ const COLORS_LIGHT = [
   0x4a5a68, 0x8ba4b8, 0x7a5a30, 0x2a3a48, 0x5c7a6a,
 ];
 
-/** Clear size mix: tiny, small, medium, large. */
+/** Restrained size mix — mostly medium, a few small/large. */
 function randomRadius() {
   const roll = Math.random();
-  if (roll < 0.28) return 0.022 + Math.random() * 0.022; // tiny
-  if (roll < 0.55) return 0.045 + Math.random() * 0.03; // small
-  if (roll < 0.82) return 0.075 + Math.random() * 0.04; // medium
-  return 0.12 + Math.random() * 0.08; // large
+  if (roll < 0.25) return 0.038 + Math.random() * 0.022; // small
+  if (roll < 0.8) return 0.058 + Math.random() * 0.035; // medium
+  return 0.095 + Math.random() * 0.035; // large
 }
 
 function loadTexture(url: string): Promise<THREE.Texture> {
@@ -97,7 +96,7 @@ export default function GravityBackground() {
     const COLORS = isDark ? COLORS_DARK : COLORS_LIGHT;
     const fillAlpha = isDark ? 0.38 : 0.32;
     const rimAlpha = isDark ? 0.28 : 0.22;
-    const iconChance = 0.38;
+    const iconChance = 0.42;
 
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
@@ -123,7 +122,7 @@ export default function GravityBackground() {
     const iconTextures: THREE.Texture[] = [];
     const gravity = prefersReduced ? 0 : 0.00048;
     const damping = 0.991;
-    const maxBubbles = 28;
+    const maxBubbles = 10;
 
     let grabbed: Bubble | null = null;
     let grabPointerId: number | null = null;
@@ -318,10 +317,9 @@ export default function GravityBackground() {
     };
 
     const seedAmbient = () => {
-      const count = prefersReduced ? 8 : 18;
+      const count = prefersReduced ? 5 : 7;
       for (let i = 0; i < count; i++) {
-        // Mostly solid on first paint; icons added sparingly after load
-        spawnBubble(0.08 + Math.random() * 0.84, Math.random() * 0.78, {
+        spawnBubble(0.14 + Math.random() * 0.72, 0.15 + Math.random() * 0.55, {
           withIcon: false,
         });
       }
@@ -341,7 +339,7 @@ export default function GravityBackground() {
       const targets = bubbles
         .filter((b) => !b.icon && !b.bursting)
         .sort(() => Math.random() - 0.5);
-      const maxIcons = Math.max(3, Math.floor(targets.length * iconChance));
+      const maxIcons = Math.max(2, Math.floor(targets.length * iconChance));
       for (let i = 0; i < Math.min(maxIcons, targets.length); i++) {
         const b = targets[i];
         const tex =
@@ -412,7 +410,7 @@ export default function GravityBackground() {
       if (
         !prefersReduced &&
         bubbles.length < maxBubbles &&
-        Math.random() < 0.55
+        Math.random() < 0.28
       ) {
         const rect = mount.getBoundingClientRect();
         spawnBubble(
@@ -491,14 +489,14 @@ export default function GravityBackground() {
       frame += 1;
       const bounds = worldBounds();
 
-      // Auto-generate bubbles from the top over time
+      // Occasional auto bubble — keep the scene sparse
       if (
         !prefersReduced &&
-        frame % 90 === 0 &&
-        bubbles.length < maxBubbles &&
-        Math.random() < 0.7
+        frame % 220 === 0 &&
+        bubbles.filter((b) => !b.bursting).length < maxBubbles - 1 &&
+        Math.random() < 0.35
       ) {
-        spawnBubble(0.1 + Math.random() * 0.8, 0.02 + Math.random() * 0.08, {
+        spawnBubble(0.18 + Math.random() * 0.64, 0.02 + Math.random() * 0.06, {
           impulse: true,
           withIcon:
             iconTextures.length > 0 && Math.random() < iconChance,
