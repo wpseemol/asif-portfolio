@@ -36,7 +36,7 @@ export default function WhyVisit() {
   return (
     <section
       ref={rootRef}
-      className="border-t border-(--border) bg-(--bg) py-20 md:py-28"
+      className="relative z-[1] border-t border-(--border) bg-(--bg) py-20 md:py-28"
     >
       <div className="site-container">
         <div data-why className="max-w-2xl">

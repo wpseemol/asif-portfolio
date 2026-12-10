@@ -40,7 +40,7 @@ export default function Hero() {
     <section
       id="top"
       ref={rootRef}
-      className="relative min-h-[100svh] overflow-hidden bg-(--bg)"
+      className="relative z-[2] min-h-[100svh] overflow-x-hidden overflow-y-visible bg-(--bg)"
     >
       <div
         data-hero-portrait
@@ -118,7 +118,7 @@ export default function Hero() {
             data-hero-hint
             className="mt-10 text-xs uppercase tracking-[0.22em] text-(--fg-muted)"
           >
-            Top 20% gun · click to shoot · drag below to throw · empty click to spawn
+            Top 20% gun shoots L ← · 1–7 hits · sound toggle on right · drag below to throw
           </p>
         </div>
       </div>
