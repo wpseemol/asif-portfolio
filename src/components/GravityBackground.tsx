@@ -626,15 +626,14 @@ export default function GravityBackground() {
           .filter((b) => !b.icon && !b.bursting)
           .sort((a, c) => c.radius - a.radius);
         for (let i = 0; i < iconTextures.length; i++) {
-          let b = candidates[i];
+          let b: Bubble | null | undefined = candidates[i];
           if (!b) {
-            b =
-              spawnBubble({
-                impulse: true,
-                fromTop: true,
-                nx: 0.15 + Math.random() * 0.7,
-                withIcon: false,
-              }) ?? undefined;
+            b = spawnBubble({
+              impulse: true,
+              fromTop: true,
+              nx: 0.15 + Math.random() * 0.7,
+              withIcon: false,
+            });
             if (b) b.radius = 0.09 + Math.random() * 0.04;
           }
           if (!b) break;
