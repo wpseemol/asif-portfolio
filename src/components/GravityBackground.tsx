@@ -57,14 +57,30 @@ export default function GravityBackground() {
     const mount = mountRef.current;
     if (!mount) return;
 
+    let disposed = false;
+    let raf = 0;
+    let cleanupFn: (() => void) | null = null;
+
     const prefersReduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    const isDark = document.documentElement.classList.contains("dark");
+    const isDark =
+      document.documentElement.classList.contains("dark") ||
+      document.documentElement.getAttribute("data-theme") === "dark";
     const COLORS = isDark ? COLORS_DARK : COLORS_LIGHT;
     const fillAlpha = isDark ? 0.28 : 0.22;
     const rimAlpha = isDark ? 0.7 : 0.55;
 
+    const start = () => {
+      if (disposed || cleanupFn) return;
+      try {
+        cleanupFn = boot();
+      } catch (err) {
+        console.error("GravityBackground failed to start", err);
+      }
+    };
+
+    const boot = () => {
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
     camera.position.z = 5;
@@ -76,11 +92,12 @@ export default function GravityBackground() {
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setClearColor(0x000000, 0);
-    mount.appendChild(renderer.domElement);
-    renderer.domElement.style.display = "block";
-    renderer.domElement.style.width = "100%";
-    renderer.domElement.style.height = "100%";
-    renderer.domElement.style.touchAction = "none";
+    const canvas = renderer.domElement;
+    canvas.style.display = "block";
+    canvas.style.width = "100%";
+    canvas.style.height = "100%";
+    canvas.style.touchAction = "none";
+    mount.appendChild(canvas);
 
     const bubbles: Bubble[] = [];
     const shards: Shard[] = [];
