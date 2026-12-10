@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import MagneticButton from "./MagneticButton";
 
 export default function ContactPreview() {
   const rootRef = useRef<HTMLElement>(null);
@@ -58,20 +58,20 @@ export default function ContactPreview() {
           projects and ongoing work welcome.
         </p>
         <div data-contact className="mt-10 flex flex-wrap gap-4">
-          <Link
+          <MagneticButton
             href="/contact"
-            className="inline-flex items-center bg-[var(--sage)] px-7 py-3.5 text-sm font-medium tracking-wide text-[#e8e4dc] transition-colors hover:bg-[var(--sage-bright)]"
+            variant="fill"
+            className="px-7 py-3.5 text-sm font-medium tracking-wide"
           >
             Go to contact
-          </Link>
-          <a
+          </MagneticButton>
+          <MagneticButton
             href="https://www.facebook.com/asif.iqbol.suzon.2025"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center border border-[var(--border)] px-7 py-3.5 text-sm tracking-wide text-[var(--fg)] transition-colors hover:border-[var(--fg-muted)]"
+            variant="stroke"
+            className="px-7 py-3.5 text-sm tracking-wide"
           >
             Message on Facebook
-          </a>
+          </MagneticButton>
         </div>
       </div>
     </section>

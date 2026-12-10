@@ -119,3 +119,134 @@ a {
   --vip-mid: #1a1a6e;
   --vip-glow: rgba(153, 153, 255, 0.35);
 }
+
+/* GSAP button__flair — background grows from cursor */
+.button.button--flair {
+  --flair-label: #e8e4dc;
+  --flair-label-active: #142018;
+  --flair-bg: var(--sage);
+  --flair-fill: #e8e4dc;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  cursor: pointer;
+  text-decoration: none;
+  background: var(--flair-bg);
+  color: var(--flair-label);
+  isolation: isolate;
+}
+
+.button.button--stroke {
+  --flair-label: var(--fg);
+  --flair-label-active: #e8e4dc;
+  --flair-bg: transparent;
+  --flair-fill: var(--sage);
+  border: 2px solid var(--border);
+  border-radius: 2px;
+  background: transparent;
+}
+
+.button.button--soft {
+  --flair-label: var(--sage-bright);
+  --flair-label-active: #e8e4dc;
+  --flair-bg: transparent;
+  --flair-fill: var(--sage);
+  border: 2px solid color-mix(in oklab, var(--sage) 40%, transparent);
+  border-radius: 2px;
+  background: transparent;
+}
+
+.button__flair {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: scale(0);
+  transform-origin: 0 0;
+  will-change: transform;
+  z-index: 0;
+}
+
+.button__flair::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 180%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: var(--flair-fill);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.button__label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  color: var(--flair-label);
+  text-align: center;
+  transition: color 0.15s ease;
+}
+
+.button.button--flair.is-flair-active .button__label {
+  color: var(--flair-label-active);
+}
+
+.button.button--flair:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.button.button--flair:disabled .button__flair {
+  display: none;
+}
+
+/* Demo VIP buttons keep their brand flair colors */
+.vip-photoshop .button--fill {
+  --flair-bg: #31a8ff;
+  --flair-fill: #e8f6ff;
+  --flair-label: #001e36;
+  --flair-label-active: #001e36;
+}
+
+.vip-photoshop .button--stroke {
+  --flair-label: #31a8ff;
+  --flair-label-active: #001e36;
+  --flair-fill: #31a8ff;
+  border-color: color-mix(in oklab, #31a8ff 45%, transparent);
+}
+
+.vip-illustrator .button--fill {
+  --flair-bg: #ff9a00;
+  --flair-fill: #fff0d6;
+  --flair-label: #330000;
+  --flair-label-active: #330000;
+}
+
+.vip-illustrator .button--stroke {
+  --flair-label: #ff9a00;
+  --flair-label-active: #330000;
+  --flair-fill: #ff9a00;
+  border-color: color-mix(in oklab, #ff9a00 45%, transparent);
+}
+
+.vip-premiere .button--fill {
+  --flair-bg: #9999ff;
+  --flair-fill: #ececff;
+  --flair-label: #00005b;
+  --flair-label-active: #00005b;
+}
+
+.vip-premiere .button--stroke {
+  --flair-label: #9999ff;
+  --flair-label-active: #00005b;
+  --flair-fill: #9999ff;
+  border-color: color-mix(in oklab, #9999ff 45%, transparent);
+}

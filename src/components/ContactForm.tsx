@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import MagneticButton from "./MagneticButton";
 
 export default function ContactForm() {
   const [sent, setSent] = useState(false);
@@ -82,12 +83,13 @@ export default function ContactForm() {
           placeholder="Tell me about your company and what you need..."
         />
       </label>
-      <button
+      <MagneticButton
         type="submit"
-        className="mt-8 inline-flex items-center bg-[var(--sage)] px-7 py-3.5 text-sm font-medium tracking-wide text-[#e8e4dc] transition-colors hover:bg-[var(--sage-bright)]"
+        variant="fill"
+        className="mt-8 px-7 py-3.5 text-sm font-medium tracking-wide"
       >
         Send message
-      </button>
+      </MagneticButton>
     </form>
   );
 }

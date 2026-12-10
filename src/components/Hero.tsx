@@ -1,10 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import GravityBackground from "./GravityBackground";
+import MagneticButton from "./MagneticButton";
 
 export default function Hero() {
   const rootRef = useRef<HTMLElement>(null);
@@ -98,24 +98,27 @@ export default function Hero() {
             data-hero-cta
             className="pointer-events-auto mt-8 flex flex-wrap gap-3"
           >
-            <Link
+            <MagneticButton
               href="/contact"
-              className="inline-flex items-center bg-[var(--sage)] px-6 py-3 text-sm font-medium tracking-wide text-[#e8e4dc] transition-colors hover:bg-[var(--sage-bright)]"
+              variant="fill"
+              className="px-6 py-3 text-sm font-medium tracking-wide"
             >
               Work with me
-            </Link>
-            <Link
-              href="/services"
-              className="inline-flex items-center border border-[var(--border)] px-6 py-3 text-sm tracking-wide text-[var(--fg)] transition-colors hover:border-[var(--fg-muted)]"
+            </MagneticButton>
+            <MagneticButton
+              href="#studios"
+              variant="stroke"
+              className="px-6 py-3 text-sm tracking-wide"
+              strength={20}
             >
-              View services
-            </Link>
+              Try free demos
+            </MagneticButton>
           </div>
           <p
             data-hero-hint
             className="mt-10 text-xs uppercase tracking-[0.22em] text-[var(--fg-muted)]"
           >
-            Click the background — orbs fall & bounce
+            Click background orbs · scroll to edit stock media
           </p>
         </div>
       </div>

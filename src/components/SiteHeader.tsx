@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import MagneticButton from "./MagneticButton";
 import ThemeToggle from "./ThemeToggle";
 
 const links = [
@@ -14,23 +16,56 @@ const links = [
 
 export default function SiteHeader() {
   const pathname = usePathname();
+  const headerRef = useRef<HTMLElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const lastY = useRef(0);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
+    lastY.current = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(y > 24);
+      if (open) {
+        setHidden(false);
+        lastY.current = y;
+        return;
+      }
+      if (y < 48) {
+        setHidden(false);
+      } else if (y > lastY.current + 8) {
+        setHidden(true);
+      } else if (y < lastY.current - 8) {
+        setHidden(false);
+      }
+      lastY.current = y;
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [open]);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    gsap.to(el, {
+      yPercent: hidden ? -110 : 0,
+      duration: 0.45,
+      ease: hidden ? "power3.in" : "power3.out",
+      overwrite: true,
+    });
+  }, [hidden]);
 
   useEffect(() => {
     setOpen(false);
+    setHidden(false);
   }, [pathname]);
 
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-50 transition-all duration-500 ${
+      ref={headerRef}
+      className={`fixed inset-x-0 top-0 z-50 transition-[background-color,backdrop-filter] duration-500 ${
         scrolled || open
           ? "bg-[color-mix(in_oklab,var(--bg)_90%,transparent)] backdrop-blur-md"
           : "bg-transparent"
@@ -61,14 +96,14 @@ export default function SiteHeader() {
             );
           })}
           <ThemeToggle />
-          <a
+          <MagneticButton
             href="https://www.facebook.com/asif.iqbol.suzon.2025"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="border border-[var(--sage)]/40 px-3 py-1.5 text-[var(--sage-bright)] transition-colors hover:border-[var(--sage-bright)] hover:bg-[var(--sage)]/15"
+            variant="soft"
+            className="px-3 py-1.5 text-sm"
+            strength={14}
           >
             Facebook
-          </a>
+          </MagneticButton>
         </nav>
 
         <div className="flex items-center gap-3 md:hidden">
