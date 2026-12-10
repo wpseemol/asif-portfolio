@@ -94,8 +94,6 @@ const LIFE_MAX_MS = 28000;
 const AUTO_BOOM_COOLDOWN_MS = 1100;
 /** Bottom fraction of the hero view = gun / shoot zone (where bubbles rest) */
 const GUN_ZONE_RATIO = 0.2;
-/** Keep this much of the top clearer for brand text */
-const TOP_CLEAR_RATIO = 0.18;
 const SHOT_COOLDOWN_MS = 160;
 const MAX_BULLETS = 8;
 /** Match hero height so the canvas cannot create a second page scroll */
@@ -112,13 +110,14 @@ function randomPopCount() {
   return POP_MIN + Math.floor(Math.random() * (POP_MAX - POP_MIN + 1));
 }
 
-/** Sometimes 1; often 2 or 4; otherwise random 1–7 */
+/** Prefer 1 / 2 / 4 / 7; otherwise random 1–8 (under 9) */
 function rollPierceCount() {
   const r = Math.random();
-  if (r < 0.18) return 1;
-  if (r < 0.42) return 2;
-  if (r < 0.68) return 4;
-  return 1 + Math.floor(Math.random() * 7);
+  if (r < 0.22) return 1;
+  if (r < 0.44) return 2;
+  if (r < 0.66) return 4;
+  if (r < 0.84) return 7;
+  return 1 + Math.floor(Math.random() * 8);
 }
 
 /**
@@ -411,17 +410,6 @@ export default function GravityBackground() {
         const aspect =
           Math.max(1, mount.clientWidth) / Math.max(1, mount.clientHeight);
         return { left: -aspect, right: aspect, top: 1, bottom: -1 };
-      };
-
-      /** World Y under the top brand strip — bubbles should not park over the name */
-      const brandClearY = () => {
-        const bounds = worldBounds();
-        const heroRatio = heroPixelHeight() / Math.max(1, mount.clientHeight);
-        return (
-          bounds.top -
-          (bounds.top - bounds.bottom) * heroRatio * TOP_CLEAR_RATIO -
-          0.02
-        );
       };
 
       let audioCtx: AudioContext | null = null;
@@ -720,44 +708,44 @@ export default function GravityBackground() {
         const bounds = worldBounds();
         const w = bounds.right - bounds.left;
         const h = bounds.top - bounds.bottom;
-        const ceiling = brandClearY();
+        const atClick = opts?.worldX != null && opts?.worldY != null;
         const x =
           opts?.worldX ?? bounds.left + (opts?.nx ?? Math.random()) * w;
+        const fromTopEdge = opts?.intro === true || opts?.fromTop === true;
         const intro = opts?.intro === true;
+        const radius = randomRadius();
         let y: number;
-        if (intro) {
-          // Start above the visible top of the site
-          y = bounds.top + 0.08 + Math.random() * 0.35;
-        } else if (opts?.fromTop) {
-          // Enter just under the gun strip — never park in the top zone
-          y = ceiling - 0.12 - Math.random() * 0.2;
+        if (fromTopEdge) {
+          // Visible at the real top edge (top: 0) — not above the clipped overflow
+          y = bounds.top - radius * 0.35;
+        } else if (atClick) {
+          // Click-spawn stays at the pointer — no teleport to the top
+          y = opts.worldY as number;
         } else {
           y =
             opts?.worldY ??
             bounds.bottom + (1 - (opts?.ny ?? Math.random())) * h * 0.75;
         }
-        // Never leave non-intro bubbles sitting over the brand text
-        if (!intro && y > ceiling - 0.1) y = ceiling - 0.1 - Math.random() * 0.15;
-        const radius = randomRadius();
         const slot = freeSlots.pop()!;
         fills.count = Math.max(fills.count, slot + 1);
 
-        const impulse = opts?.impulse ?? intro;
+        const impulse = opts?.impulse ?? fromTopEdge;
         const now = performance.now();
         const b: Bubble = {
           x,
           y,
-          vx: intro
-            ? (Math.random() - 0.5) * 0.006
+          vx: fromTopEdge
+            ? (Math.random() - 0.5) * 0.005
             : impulse
-              ? (Math.random() - 0.5) * 0.01
+              ? (Math.random() - 0.5) * 0.012
               : (Math.random() - 0.5) * 0.0015,
-          vy: intro
-            ? -0.008 - Math.random() * 0.014
-            : opts?.fromTop
-              ? -0.006 - Math.random() * 0.01
+          // Top-edge spawns fall down slowly enough to read; click bursts stay local
+          vy: fromTopEdge
+            ? -0.0025 - Math.random() * 0.0045
+            : atClick
+              ? (Math.random() - 0.55) * 0.014
               : impulse
-                ? 0.002 + Math.random() * 0.006
+                ? (Math.random() - 0.65) * 0.012
                 : (Math.random() - 0.5) * 0.001,
           radius,
           bounce: 0.08 + Math.random() * 0.06,
@@ -768,13 +756,13 @@ export default function GravityBackground() {
           diesAt:
             now +
             randomLifetimeMs() +
-            (impulse || intro ? Math.random() * 4000 : Math.random() * 8000) +
-            (intro ? 2500 : 0),
-          scale: intro ? 0.04 : impulse ? 0.2 : 1,
-          fade: intro ? 0 : 1,
+            (impulse || fromTopEdge ? Math.random() * 4000 : Math.random() * 8000) +
+            (fromTopEdge ? 2500 : 0),
+          scale: fromTopEdge ? 0.35 : impulse ? 0.2 : 1,
+          fade: fromTopEdge ? 0.85 : 1,
           slot,
           icon: null,
-          entering: intro,
+          entering: fromTopEdge,
           fallThrough: opts?.fallThrough === true,
         };
 
@@ -881,10 +869,8 @@ export default function GravityBackground() {
       };
 
       /**
-       * Real gun shout-out from the cursor tip:
-       * — aims exactly where the gun hotspot points (right → left)
-       * — ~10px+ thick shot corridor so nearby bubbles on that line get hit
-       * — hitscan destroy + fast tracer so it feels instant like a real shot
+       * Visible bullet flies right → left and destroys bubbles it passes through
+       * (random 1 / 2 / 4 / 7 or under 9). Bullet always stays on screen while flying.
        */
       const fireBullet = (muzzleX: number, muzzleY: number) => {
         if (prefersReduced) return;
@@ -897,76 +883,58 @@ export default function GravityBackground() {
           if (old) disposeBullet(old);
         }
 
-        // Corridor ~10–22px tall so the shot “covers” bubbles on the aim line
-        const bandPx = 10 + Math.random() * 12;
+        // Corridor ~12–24px tall so the flying bullet can clip nearby bubbles
+        const bandPx = 12 + Math.random() * 12;
         const band = pxToWorldY(bandPx);
         const maxHits = rollPierceCount();
 
-        // Hitscan: bubbles to the LEFT of the muzzle, within the aim band
-        const alongLine: Bubble[] = [];
-        for (const b of bubbles) {
-          if (b.bursting) continue;
-          if (b.x > muzzleX + b.radius * 0.15) continue; // only left / under muzzle
-          const dy = Math.abs(b.y - muzzleY);
-          if (dy <= band + b.radius * b.scale) alongLine.push(b);
-        }
-        // Nearest to muzzle first (rightmost), matching right→left travel
-        alongLine.sort((a, c) => c.x - a.x);
-        let hitsLeft = maxHits;
-        let destroyed = 0;
-        for (const b of alongLine) {
-          if (hitsLeft <= 0) break;
-          boom(b);
-          hitsLeft -= 1;
-          destroyed += 1;
-        }
-        // New bubbles come from the top after a shot (random count near destroyed)
-        queueGunRefill(destroyed);
-
-        // Fast tracer streak from the gun tip flying left
-        const speed = 0.14;
+        // Bright, readable tracer — flies left and pops bubbles on contact
+        const speed = 0.085;
         const vx = -speed;
         const vy = 0;
         const group = new THREE.Group();
+        const bulletMat = {
+          transparent: true,
+          depthWrite: false,
+          depthTest: false,
+        } as const;
+
         const core = new THREE.Mesh(
-          new THREE.CircleGeometry(1, 12),
+          new THREE.CircleGeometry(1, 16),
           new THREE.MeshBasicMaterial({
-            color: 0xfff1a8,
-            transparent: true,
+            ...bulletMat,
+            color: 0xfff6c8,
             opacity: 1,
-            depthWrite: false,
           }),
         );
-        core.scale.set(0.045, 0.012, 1);
+        core.scale.set(0.09, 0.028, 1);
 
         const trail = new THREE.Mesh(
           new THREE.PlaneGeometry(1, 1),
           new THREE.MeshBasicMaterial({
-            color: 0xffe082,
-            transparent: true,
-            opacity: 0.75,
-            depthWrite: false,
+            ...bulletMat,
+            color: 0xffd76a,
+            opacity: 0.9,
           }),
         );
-        // Long tracer behind the tip (to the right while flying left)
-        trail.scale.set(0.22, 0.01, 1);
-        trail.position.x = 0.12;
+        trail.scale.set(0.42, 0.022, 1);
+        trail.position.x = 0.22;
 
         const glow = new THREE.Mesh(
-          new THREE.CircleGeometry(1, 16),
+          new THREE.CircleGeometry(1, 20),
           new THREE.MeshBasicMaterial({
+            ...bulletMat,
             color: 0xffffff,
-            transparent: true,
-            opacity: 0.85,
-            depthWrite: false,
+            opacity: 0.95,
           }),
         );
-        glow.scale.set(0.028, 0.028, 1);
+        glow.scale.set(0.055, 0.055, 1);
+        glow.position.z = 0.02;
 
         group.add(trail);
         group.add(core);
         group.add(glow);
-        group.position.set(muzzleX, muzzleY, 0.4);
+        group.position.set(muzzleX, muzzleY, 0.55);
         scene.add(group);
 
         bullets.push({
@@ -977,21 +945,21 @@ export default function GravityBackground() {
           y: muzzleY,
           vx,
           vy,
-          life: 1,
+          life: 1.35,
           hitRadius: band,
-          remaining: hitsLeft, // leftover pierce for anything the tracer still clips
+          // All destroys happen through the flying bullet (not instant hitscan)
+          remaining: maxHits,
         });
 
         playGunshot();
         // Muzzle flash at the cursor tip
-        spawnBlastRing(muzzleX, muzzleY, 0.07);
-        spawnBlastRing(muzzleX - 0.03, muzzleY, 0.045);
-        for (let i = 0; i < 8; i++) {
+        spawnBlastRing(muzzleX, muzzleY, 0.08);
+        spawnBlastRing(muzzleX - 0.04, muzzleY, 0.05);
+        for (let i = 0; i < 10; i++) {
           spawnDroplet(muzzleX, muzzleY, i % 2 === 0 ? "spark" : "shard");
         }
-        // Kick a few sparks left out of the barrel
-        for (let i = 0; i < 4; i++) {
-          const sparkX = muzzleX - 0.02 - Math.random() * 0.04;
+        for (let i = 0; i < 5; i++) {
+          const sparkX = muzzleX - 0.02 - Math.random() * 0.05;
           spawnDroplet(sparkX, muzzleY + (Math.random() - 0.5) * band, "spark");
         }
       };
@@ -1325,17 +1293,17 @@ export default function GravityBackground() {
           }
         }
 
-        // After gun shots: staggered natural rain from the top
+        // After gun shots: staggered rain from the visible top edge
         if (
           introDone &&
           gunRefillQueued > 0 &&
           freeSlots.length > 0 &&
-          now - lastGunRefillAt >= 70
+          now - lastGunRefillAt >= 90
         ) {
           makeRoom(1);
           spawnBubble({
-            intro: true,
-            nx: 0.08 + Math.random() * 0.84,
+            fromTop: true,
+            nx: 0.06 + Math.random() * 0.88,
             withIcon:
               iconTextures.length > 0 &&
               iconCount < MAX_ICONS &&
@@ -1354,16 +1322,11 @@ export default function GravityBackground() {
           freeSlots.length > 0
         ) {
           const deficit = populationTarget - living;
-          const batch = Math.min(deficit, freeSlots.length, deficit > 12 ? 2 : 1);
+          const batch = Math.min(deficit, freeSlots.length, 1);
           for (let i = 0; i < batch; i++) {
             spawnBubble({
-              impulse: true,
               fromTop: true,
-              nx: 0.08 + Math.random() * 0.84,
-              fallThrough:
-                Math.random() < 0.08 &&
-                bubbles.filter((b) => b.fallThrough && !b.bursting).length <
-                  FALL_THROUGH_MAX,
+              nx: 0.06 + Math.random() * 0.88,
             });
           }
         }
@@ -1372,20 +1335,27 @@ export default function GravityBackground() {
           const bullet = bullets[i];
           bullet.x += bullet.vx;
           bullet.y += bullet.vy;
-          bullet.life -= 0.012;
-          bullet.group.position.set(bullet.x, bullet.y, 0.35);
-          bullet.group.rotation.z = Math.atan2(bullet.vy, bullet.vx);
+          bullet.life -= 0.008;
+          bullet.group.position.set(bullet.x, bullet.y, 0.55);
 
+          const coreMat = bullet.core.material as THREE.MeshBasicMaterial;
           const trailMat = bullet.trail.material as THREE.MeshBasicMaterial;
-          trailMat.opacity = Math.max(0.15, bullet.life * 0.6);
+          const lifeFade = Math.max(0.25, Math.min(1, bullet.life));
+          coreMat.opacity = lifeFade;
+          trailMat.opacity = lifeFade * 0.85;
 
-          // Tracer can still clip leftovers on the horizontal aim line
+          // Destroy bubbles the bullet passes through (right → left)
           if (bullet.remaining > 0) {
             const hits: Bubble[] = [];
             for (const b of bubbles) {
               if (b.bursting) continue;
-              if (b.x > bullet.x + 0.02) continue;
-              if (Math.abs(b.y - bullet.y) <= bullet.hitRadius + b.radius * b.scale) {
+              // Only bubbles at/left of the tip, on the shot line
+              if (b.x > bullet.x + b.radius * 0.2) continue;
+              if (b.x < bullet.x - 0.12) continue;
+              if (
+                Math.abs(b.y - bullet.y) <=
+                bullet.hitRadius + b.radius * b.scale
+              ) {
                 hits.push(b);
               }
             }
@@ -1400,13 +1370,12 @@ export default function GravityBackground() {
             if (tracerKills > 0) queueGunRefill(tracerKills);
           }
 
-          const spent = bullet.remaining <= 0;
+          // Keep the streak visible until it leaves the screen (even after last hit)
           const out =
-            spent ||
-            bullet.y < bounds.bottom - 0.1 ||
-            bullet.y > bounds.top + 0.1 ||
-            bullet.x < bounds.left - 0.1 ||
-            bullet.x > bounds.right + 0.1 ||
+            bullet.x < bounds.left - 0.15 ||
+            bullet.x > bounds.right + 0.15 ||
+            bullet.y < bounds.bottom - 0.15 ||
+            bullet.y > bounds.top + 0.15 ||
             bullet.life <= 0;
           if (out) {
             disposeBullet(bullet);
@@ -1451,14 +1420,13 @@ export default function GravityBackground() {
           const b = bubbles[i];
 
           if (b.entering) {
-            // Elegant grow + fade-in while dropping from the site top
-            b.scale = Math.min(1, b.scale + 0.035 + (1 - b.scale) * 0.04);
-            b.fade = Math.min(1, b.fade + 0.045);
-            b.vx += Math.sin(now * 0.002 + b.born) * 0.00015;
-            // Keep falling through the gun strip — never hover up there
-            if (b.vy > -0.006) b.vy = -0.006 - Math.random() * 0.004;
-            const clearTop = brandClearY() - 0.12;
-            if (b.scale >= 0.98 && b.fade >= 0.98 && b.y < clearTop) {
+            // Grow while falling from the visible top edge
+            b.scale = Math.min(1, b.scale + 0.028 + (1 - b.scale) * 0.03);
+            b.fade = Math.min(1, b.fade + 0.05);
+            b.vx += Math.sin(now * 0.002 + b.born) * 0.00012;
+            // Keep a steady downward drift so the drop from top is obvious
+            if (b.vy > -0.002) b.vy -= 0.0008;
+            if (b.scale >= 0.98 && b.fade >= 0.98 && b.y < bounds.top - 0.15) {
               b.entering = false;
               b.scale = 1;
               b.fade = 1;
@@ -1500,8 +1468,6 @@ export default function GravityBackground() {
           // Rest on the hero / canvas floor (canvas is hero-sized to avoid extra scroll)
           const floorY = bounds.bottom;
           const onFloor = b.y - r <= floorY + 0.001;
-          // Keep brand text clearer — no bubble pile-up over the name
-          const playCeiling = brandClearY() - 0.14 - r;
 
           if (onFloor) {
             b.y = floorY + r;
@@ -1515,9 +1481,10 @@ export default function GravityBackground() {
               b.scale = 1;
               b.fade = 1;
             }
-          } else if (!b.entering && b.y > playCeiling) {
-            b.y = playCeiling;
-            b.vy = Math.min(b.vy, -0.008);
+          } else if (!b.entering && b.y + r > bounds.top) {
+            // Keep fully inside the canvas; no bounce wall
+            b.y = bounds.top - r;
+            if (b.vy > 0) b.vy = 0;
           }
           if (b.x - r < bounds.left) {
             b.x = bounds.left + r;
