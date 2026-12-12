@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { personal } from "@/lib/personal";
 import MagneticButton from "./MagneticButton";
 
 export default function ContactPreview() {
@@ -66,14 +67,14 @@ export default function ContactPreview() {
             Go to contact
           </MagneticButton>
           <MagneticButton
-            href="https://www.linkedin.com/in/ashif-iqbol-suzon/"
+            href={personal.linkedin}
             variant="stroke"
             className="px-7 py-3.5 text-sm tracking-wide"
           >
             LinkedIn
           </MagneticButton>
           <MagneticButton
-            href="https://vimeo.com/asifiqbalsuzon"
+            href={personal.vimeo}
             variant="stroke"
             className="px-7 py-3.5 text-sm tracking-wide"
           >

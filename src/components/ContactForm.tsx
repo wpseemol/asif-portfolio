@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { personal } from "@/lib/personal";
 import MagneticButton from "./MagneticButton";
 
 export default function ContactForm() {
@@ -20,7 +21,16 @@ export default function ContactForm() {
         <p className="mt-3 text-(--fg-muted)">
           This is a demo form. For now, please reach out on{" "}
           <a
-            href="https://www.facebook.com/asif.iqbol.suzon.2025"
+            href={personal.linkedin}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-(--sage-bright) underline"
+          >
+            LinkedIn
+          </a>
+          {" or "}
+          <a
+            href={personal.facebook}
             target="_blank"
             rel="noopener noreferrer"
             className="text-(--sage-bright) underline"

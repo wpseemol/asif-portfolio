@@ -8,6 +8,7 @@ import MagneticButton from "./MagneticButton";
 import ThemeToggle from "./ThemeToggle";
 import { SERVICE_ICON_MAP } from "./ServiceIcons";
 import { heroServices } from "@/lib/hero-services";
+import { personal } from "@/lib/personal";
 
 const links = [
   { href: "/work", label: "Work" },
@@ -173,7 +174,7 @@ export default function SiteHeader() {
           })}
           <ThemeToggle />
           <MagneticButton
-            href="https://www.linkedin.com/in/ashif-iqbol-suzon/"
+            href={personal.linkedin}
             variant="soft"
             className="px-3 py-1.5 text-sm"
             strength={14}
@@ -330,7 +331,7 @@ export default function SiteHeader() {
               </Link>
             ))}
             <a
-              href="https://www.linkedin.com/in/ashif-iqbol-suzon/"
+              href={personal.linkedin}
               target="_blank"
               rel="noopener noreferrer"
               className="pt-2 text-(--sage-bright)"
@@ -338,7 +339,7 @@ export default function SiteHeader() {
               LinkedIn
             </a>
             <a
-              href="https://vimeo.com/asifiqbalsuzon"
+              href={personal.vimeo}
               target="_blank"
               rel="noopener noreferrer"
               className="text-(--sage-bright)"
