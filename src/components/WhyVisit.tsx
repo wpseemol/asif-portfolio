@@ -86,8 +86,14 @@ export default function WhyVisit() {
             See packages
           </MagneticButton>
           <Link
-            href="#studios"
+            href="#projects"
             className="inline-flex items-center px-2 text-sm text-(--sage-bright)"
+          >
+            See projects →
+          </Link>
+          <Link
+            href="#studios"
+            className="inline-flex items-center px-2 text-sm text-(--fg-muted) hover:text-(--fg)"
           >
             Jump to demos →
           </Link>
