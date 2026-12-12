@@ -39,26 +39,21 @@ export default function ContactPage() {
 
             <ul className="mt-8 space-y-6 text-(--fg-muted)">
               <li>
-                <p className="text-xs uppercase tracking-[0.2em]">Facebook</p>
-                <a
-                  href={personal.facebook}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 inline-block text-(--fg) underline decoration-(--border) underline-offset-4 hover:text-(--sage-bright)"
-                >
-                  {personal.facebookHandle}
-                </a>
-              </li>
-              <li>
-                <p className="text-xs uppercase tracking-[0.2em]">Behance</p>
-                <a
-                  href={personal.behance}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 inline-block text-(--fg) underline decoration-(--border) underline-offset-4 hover:text-(--sage-bright)"
-                >
-                  behance.net/asifiqbalsuzon
-                </a>
+                <p className="text-xs uppercase tracking-[0.2em]">Online</p>
+                <ul className="mt-2 space-y-2">
+                  {personal.socials.map((item) => (
+                    <li key={item.href}>
+                      <a
+                        href={item.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-(--fg) underline decoration-(--border) underline-offset-4 hover:text-(--sage-bright)"
+                      >
+                        {item.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
               </li>
               <li>
                 <p className="text-xs uppercase tracking-[0.2em]">Location</p>

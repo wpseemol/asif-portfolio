@@ -66,15 +66,20 @@ export default function AboutPage() {
                 {personal.languages.join(" · ")}
               </li>
               <li>
-                <span className="text-(--fg-muted)">Facebook — </span>
-                <a
-                  href={personal.facebook}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-(--sage-bright) underline"
-                >
-                  {personal.facebookHandle}
-                </a>
+                <span className="text-(--fg-muted)">Online — </span>
+                <span className="inline-flex flex-wrap gap-x-3 gap-y-1">
+                  {personal.socials.map((item) => (
+                    <a
+                      key={item.href}
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-(--sage-bright) underline"
+                    >
+                      {item.label}
+                    </a>
+                  ))}
+                </span>
               </li>
             </ul>
             <Link

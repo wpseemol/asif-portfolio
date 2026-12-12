@@ -5,6 +5,8 @@ export const personal = {
   facebook: "https://www.facebook.com/asif.iqbol.suzon.2025",
   facebookHandle: "asif.iqbol.suzon.2025",
   behance: "https://www.behance.net/asifiqbalsuzon",
+  vimeo: "https://vimeo.com/asifiqbalsuzon",
+  linkedin: "https://www.linkedin.com/in/ashif-iqbol-suzon/",
   responseTime: "Usually within 1–2 business days",
   availability: "Open for freelance & company retainers",
   languages: ["English", "Bangla"],
@@ -13,6 +15,24 @@ export const personal = {
     "Social ads, content strategy & campaigns",
     "UI/UX for web, mobile & SaaS",
     "Reels, promo edits & motion content",
+  ],
+  socials: [
+    {
+      label: "Behance",
+      href: "https://www.behance.net/asifiqbalsuzon",
+    },
+    {
+      label: "Vimeo",
+      href: "https://vimeo.com/asifiqbalsuzon",
+    },
+    {
+      label: "LinkedIn",
+      href: "https://www.linkedin.com/in/ashif-iqbol-suzon/",
+    },
+    {
+      label: "Facebook",
+      href: "https://www.facebook.com/asif.iqbol.suzon.2025",
+    },
   ],
   whyVisit: [
     {

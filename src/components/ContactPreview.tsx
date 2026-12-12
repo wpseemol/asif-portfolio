@@ -66,11 +66,18 @@ export default function ContactPreview() {
             Go to contact
           </MagneticButton>
           <MagneticButton
-            href="https://www.facebook.com/asif.iqbol.suzon.2025"
+            href="https://www.linkedin.com/in/ashif-iqbol-suzon/"
             variant="stroke"
             className="px-7 py-3.5 text-sm tracking-wide"
           >
-            Message on Facebook
+            LinkedIn
+          </MagneticButton>
+          <MagneticButton
+            href="https://vimeo.com/asifiqbalsuzon"
+            variant="stroke"
+            className="px-7 py-3.5 text-sm tracking-wide"
+          >
+            Vimeo
           </MagneticButton>
         </div>
       </div>

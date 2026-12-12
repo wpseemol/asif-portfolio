@@ -1,11 +1,10 @@
-/** Hero + header service highlights (copy aligned with offered services) */
+/** Header mega-menu + service highlights */
 export type HeroService = {
   slug: string;
   number: string;
   title: string;
   blurb: string;
   tone: string;
-  badge: string;
 };
 
 export const heroServices: HeroService[] = [
@@ -14,49 +13,44 @@ export const heroServices: HeroService[] = [
     number: "01",
     title: "Digital Marketing",
     blurb:
-      "Social media marketing, content strategy, ad creatives, campaign management, SEO & marketing strategy.",
+      "Social Media Marketing, Content Strategy, Ad Creatives, Campaign Management, SEO & Marketing Strategy.",
     tone: "#31a8ff",
-    badge: "Dm",
   },
   {
     slug: "graphic-design",
     number: "02",
     title: "Graphic Design",
     blurb:
-      "Social media posts, ad banners, posters, packaging design, Amazon listing graphics & marketing materials.",
-    tone: "#31a8ff",
-    badge: "Ps",
+      "Social Media Posts, Ad Banners, Posters, Packaging Design, Amazon Listing Graphics & Marketing Materials.",
+    tone: "#3d6b58",
   },
   {
     slug: "video-production",
     number: "03",
     title: "Video Production & Editing",
     blurb:
-      "Promotional videos, reels, shorts, UGC ads, motion graphics, product videos & AI video content.",
+      "Promotional Videos, Reels, Shorts, UGC Ads, Motion Graphics, Product Videos & AI Video Content.",
     tone: "#9999ff",
-    badge: "Pr",
   },
   {
     slug: "ui-ux-design",
     number: "04",
     title: "UI/UX Design",
     blurb:
-      "Website design, landing pages, mobile app UI, wireframes, prototypes, design systems & SaaS products.",
+      "Website Design, Landing Pages, Mobile App UI, Wireframes, Prototypes, Design Systems & SaaS products.",
     tone: "#ff61f6",
-    badge: "Xd",
   },
   {
     slug: "branding",
     number: "05",
     title: "Branding & Brand Identity",
     blurb:
-      "Logo design, brand guidelines, typography, color systems, packaging & complete brand identity.",
+      "Logo Design, Brand Guidelines, Typography, Color Systems, Packaging & Complete Brand Identity.",
     tone: "#ff9a00",
-    badge: "Ai",
   },
 ];
 
-/** Four services shown in the hero rail (UI/UX lives in header + /services) */
+/** Four services for optional hero rails */
 export const heroRailServices = heroServices.filter(
   (s) => s.slug !== "ui-ux-design",
 );
