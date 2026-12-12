@@ -41,8 +41,10 @@ type BlastRing = {
 
 type Bullet = {
   group: THREE.Group;
-  core: THREE.Mesh;
+  tip: THREE.Mesh;
+  body: THREE.Mesh;
   trail: THREE.Mesh;
+  smoke: THREE.Mesh;
   x: number;
   y: number;
   vx: number;
@@ -50,6 +52,16 @@ type Bullet = {
   life: number;
   hitRadius: number;
   remaining: number;
+  /** World units traveled since leaving the muzzle */
+  traveled: number;
+  /** Cap travel (short shot) or Infinity for full-screen */
+  maxTravel: number;
+};
+
+type MuzzleFlash = {
+  mesh: THREE.Mesh;
+  life: number;
+  growth: number;
 };
 
 const GUN_SOUND_KEY = "asif-gun-sound";
@@ -76,14 +88,19 @@ const ICON_SRCS = [
 const GLASS_CLEAR = [0xf2f8fc, 0xe8f4fa, 0xdceef6, 0xf8fcfe, 0xe0f0f8];
 const GLASS_AMBER = [0xf0d4a8, 0xe8c89a, 0xd4b07a, 0xf5e0b8];
 
-/** On-screen population stays in this band (random each time, not fixed) */
+/** Desktop on-screen population band (random each time, not fixed) */
 const POP_MIN = 15;
 const POP_MAX = 60;
+/** Mobile: keep the pile readable — not sparse, not crowded */
+const POP_MIN_MOBILE = 7;
+const POP_MAX_MOBILE = 21;
+const MOBILE_MQ = "(max-width: 767px)";
 /** Instanced capacity — must cover the high end + click bursts */
 const MAX_COUNT = 80;
 const MAX_ICONS = ICON_SRCS.length;
 const MAX_DROPLETS = 96;
 const MAX_BLAST_RINGS = 12;
+const MAX_MUZZLE_FLASHES = 8;
 const CLICK_SPAWN_MIN = 3;
 const CLICK_SPAWN_MAX = 6;
 const DRAG_THRESHOLD = 0.025;
@@ -94,20 +111,35 @@ const LIFE_MAX_MS = 28000;
 const AUTO_BOOM_COOLDOWN_MS = 1100;
 /** Bottom fraction of the hero view = gun / shoot zone (where bubbles rest) */
 const GUN_ZONE_RATIO = 0.2;
-const SHOT_COOLDOWN_MS = 160;
+const SHOT_COOLDOWN_MS = 180;
 const MAX_BULLETS = 8;
+/** Cursor hotspot → barrel mouth (gun points left) */
+const MUZZLE_OFFSET_PX = 5;
+/** Short aimed ranges (px). Sometimes full screen instead. */
+const SHORT_RANGE_PX = [100, 110, 120] as const;
 /** Match hero height so the canvas cannot create a second page scroll */
 const CANVAS_VH = 100;
 const INTRO_STAGGER_MS = 55;
 const FALL_THROUGH_MIN = 1;
 const FALL_THROUGH_MAX = 10;
 
+function isMobileView() {
+  return typeof window !== "undefined" && window.matchMedia(MOBILE_MQ).matches;
+}
+
+function popBand() {
+  return isMobileView()
+    ? { min: POP_MIN_MOBILE, max: POP_MAX_MOBILE }
+    : { min: POP_MIN, max: POP_MAX };
+}
+
 function randomLifetimeMs() {
   return LIFE_MIN_MS + Math.random() * (LIFE_MAX_MS - LIFE_MIN_MS);
 }
 
 function randomPopCount() {
-  return POP_MIN + Math.floor(Math.random() * (POP_MAX - POP_MIN + 1));
+  const { min, max } = popBand();
+  return min + Math.floor(Math.random() * (max - min + 1));
 }
 
 /** Prefer 1 / 2 / 4 / 7; otherwise random 1–8 (under 9) */
@@ -118,6 +150,15 @@ function rollPierceCount() {
   if (r < 0.66) return 4;
   if (r < 0.84) return 7;
   return 1 + Math.floor(Math.random() * 8);
+}
+
+/**
+ * ~35% full-screen pierce; otherwise a short 100 / 110 / 120px shot
+ * so range feels intentional when bubbles aren't lined up.
+ */
+function rollShotRangePx(): number | null {
+  if (Math.random() < 0.35) return null;
+  return SHORT_RANGE_PX[Math.floor(Math.random() * SHORT_RANGE_PX.length)];
 }
 
 /**
@@ -340,6 +381,7 @@ export default function GravityBackground() {
       const bubbles: Bubble[] = [];
       const droplets: Droplet[] = [];
       const blastRings: BlastRing[] = [];
+      const muzzleFlashes: MuzzleFlash[] = [];
       const bullets: Bullet[] = [];
       const iconTextures: THREE.Texture[] = [];
       const gravity = prefersReduced ? 0 : 0.00085;
@@ -359,9 +401,9 @@ export default function GravityBackground() {
       let gunRefillQueued = 0;
       let lastGunRefillAt = 0;
       let iconCount = 0;
-      // Random target in 15–60; re-rolls over time so it isn't always the same
+      // Random target in band (desktop 15–60, mobile 7–21); re-rolls over time
       let populationTarget = prefersReduced
-        ? Math.min(24, randomPopCount())
+        ? Math.min(popBand().max, randomPopCount())
         : randomPopCount();
       let pointerWX = 0;
       let pointerWY = 0;
@@ -413,7 +455,7 @@ export default function GravityBackground() {
       };
 
       let audioCtx: AudioContext | null = null;
-      /** Punchy layered blast so it feels like a real gun shout-out */
+      /** Sharp crack + short body — closer to a handgun report than a soft boom */
       const playGunshot = () => {
         if (!soundOnRef.current || prefersReduced) return;
         try {
@@ -422,63 +464,68 @@ export default function GravityBackground() {
           if (ctx.state === "suspended") void ctx.resume();
           const t = ctx.currentTime;
 
-          // Crack / noise burst
-          const crackLen = Math.floor(ctx.sampleRate * 0.09);
+          // Initial crack (very short, bright)
+          const crackLen = Math.floor(ctx.sampleRate * 0.045);
           const crackBuf = ctx.createBuffer(1, crackLen, ctx.sampleRate);
           const crackData = crackBuf.getChannelData(0);
           for (let i = 0; i < crackLen; i++) {
-            const env = Math.pow(1 - i / crackLen, 4.2);
+            const env = Math.pow(1 - i / crackLen, 6.5);
             crackData[i] = (Math.random() * 2 - 1) * env;
           }
           const crack = ctx.createBufferSource();
           crack.buffer = crackBuf;
-          const crackFilter = ctx.createBiquadFilter();
-          crackFilter.type = "highpass";
-          crackFilter.frequency.value = 1800;
+          const crackHp = ctx.createBiquadFilter();
+          crackHp.type = "highpass";
+          crackHp.frequency.value = 2400;
+          const crackBp = ctx.createBiquadFilter();
+          crackBp.type = "bandpass";
+          crackBp.frequency.value = 4200;
+          crackBp.Q.value = 0.7;
           const crackGain = ctx.createGain();
-          crackGain.gain.setValueAtTime(0.55, t);
-          crackGain.gain.exponentialRampToValueAtTime(0.01, t + 0.08);
-          crack.connect(crackFilter);
-          crackFilter.connect(crackGain);
+          crackGain.gain.setValueAtTime(0.72, t);
+          crackGain.gain.exponentialRampToValueAtTime(0.01, t + 0.04);
+          crack.connect(crackHp);
+          crackHp.connect(crackBp);
+          crackBp.connect(crackGain);
           crackGain.connect(ctx.destination);
           crack.start(t);
-          crack.stop(t + 0.09);
+          crack.stop(t + 0.05);
 
-          // Body boom
-          const bodyLen = Math.floor(ctx.sampleRate * 0.22);
+          // Mid body (short metallic slap)
+          const bodyLen = Math.floor(ctx.sampleRate * 0.12);
           const bodyBuf = ctx.createBuffer(1, bodyLen, ctx.sampleRate);
           const bodyData = bodyBuf.getChannelData(0);
           for (let i = 0; i < bodyLen; i++) {
-            const env = Math.pow(1 - i / bodyLen, 1.6);
-            bodyData[i] = (Math.random() * 2 - 1) * env * 0.85;
+            const env = Math.pow(1 - i / bodyLen, 2.4);
+            bodyData[i] = (Math.random() * 2 - 1) * env * 0.7;
           }
           const body = ctx.createBufferSource();
           body.buffer = bodyBuf;
           const bodyFilter = ctx.createBiquadFilter();
           bodyFilter.type = "lowpass";
-          bodyFilter.frequency.setValueAtTime(900, t);
-          bodyFilter.frequency.exponentialRampToValueAtTime(120, t + 0.18);
+          bodyFilter.frequency.setValueAtTime(1100, t);
+          bodyFilter.frequency.exponentialRampToValueAtTime(180, t + 0.1);
           const bodyGain = ctx.createGain();
-          bodyGain.gain.setValueAtTime(0.7, t);
-          bodyGain.gain.exponentialRampToValueAtTime(0.01, t + 0.2);
+          bodyGain.gain.setValueAtTime(0.48, t);
+          bodyGain.gain.exponentialRampToValueAtTime(0.01, t + 0.11);
           body.connect(bodyFilter);
           bodyFilter.connect(bodyGain);
           bodyGain.connect(ctx.destination);
           body.start(t);
-          body.stop(t + 0.22);
+          body.stop(t + 0.12);
 
-          // Low thump
+          // Low punch
           const osc = ctx.createOscillator();
-          osc.type = "sine";
-          osc.frequency.setValueAtTime(140, t);
-          osc.frequency.exponentialRampToValueAtTime(38, t + 0.12);
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(95, t);
+          osc.frequency.exponentialRampToValueAtTime(42, t + 0.07);
           const oGain = ctx.createGain();
-          oGain.gain.setValueAtTime(0.45, t);
-          oGain.gain.exponentialRampToValueAtTime(0.01, t + 0.14);
+          oGain.gain.setValueAtTime(0.38, t);
+          oGain.gain.exponentialRampToValueAtTime(0.01, t + 0.08);
           osc.connect(oGain);
           oGain.connect(ctx.destination);
           osc.start(t);
-          osc.stop(t + 0.15);
+          osc.stop(t + 0.09);
         } catch {
           /* autoplay / unsupported */
         }
@@ -487,6 +534,11 @@ export default function GravityBackground() {
       const pxToWorldY = (px: number) => {
         const h = Math.max(1, mount.clientHeight);
         return (px / h) * (worldBounds().top - worldBounds().bottom);
+      };
+
+      const pxToWorldX = (px: number) => {
+        const w = Math.max(1, mount.clientWidth);
+        return (px / w) * (worldBounds().right - worldBounds().left);
       };
 
       const clientToWorld = (clientX: number, clientY: number) => {
@@ -499,6 +551,12 @@ export default function GravityBackground() {
           y: bounds.top - ny * (bounds.top - bounds.bottom),
         };
       };
+
+      /** Cursor hotspot → barrel mouth (5px left, out of the gun head) */
+      const muzzleFromCursor = (cursorX: number, cursorY: number) => ({
+        x: cursorX - pxToWorldX(MUZZLE_OFFSET_PX),
+        y: cursorY,
+      });
 
       const aliveCount = () =>
         bubbles.reduce((n, b) => n + (b.bursting ? 0 : 1), 0);
@@ -863,16 +921,79 @@ export default function GravityBackground() {
         });
       };
 
-      /** Queue replacements so shot bubbles rain back in from the top */
+      /** Queue replacements so shot bubbles rain back in — never over the pop band max */
       const queueGunRefill = (destroyed: number) => {
-        gunRefillQueued += rollGunRefillCount(destroyed);
+        const { max } = popBand();
+        const living = aliveCount();
+        const room = Math.max(0, max - living - gunRefillQueued);
+        if (room <= 0) return;
+        gunRefillQueued += Math.min(room, rollGunRefillCount(destroyed));
+      };
+
+      const spawnMuzzleFlash = (x: number, y: number) => {
+        if (muzzleFlashes.length >= MAX_MUZZLE_FLASHES) {
+          const old = muzzleFlashes.shift();
+          if (old) {
+            scene.remove(old.mesh);
+            old.mesh.geometry.dispose();
+            (old.mesh.material as THREE.Material).dispose();
+          }
+        }
+        const mesh = new THREE.Mesh(
+          new THREE.CircleGeometry(1, 20),
+          new THREE.MeshBasicMaterial({
+            color: 0xffe08a,
+            transparent: true,
+            opacity: 1,
+            depthWrite: false,
+            depthTest: false,
+          }),
+        );
+        // Pointed flash toward shot direction (left)
+        mesh.scale.set(0.11, 0.045, 1);
+        mesh.position.set(x - 0.02, y, 0.6);
+        scene.add(mesh);
+        muzzleFlashes.push({ mesh, life: 1, growth: 1.18 });
+
+        // Hot white core
+        const core = new THREE.Mesh(
+          new THREE.CircleGeometry(1, 16),
+          new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 1,
+            depthWrite: false,
+            depthTest: false,
+          }),
+        );
+        core.scale.set(0.038, 0.028, 1);
+        core.position.set(x - 0.01, y, 0.62);
+        scene.add(core);
+        muzzleFlashes.push({ mesh: core, life: 1, growth: 0.92 });
+
+        // Soft orange bloom
+        const bloom = new THREE.Mesh(
+          new THREE.CircleGeometry(1, 20),
+          new THREE.MeshBasicMaterial({
+            color: 0xff7a2a,
+            transparent: true,
+            opacity: 0.75,
+            depthWrite: false,
+            depthTest: false,
+          }),
+        );
+        bloom.scale.set(0.07, 0.055, 1);
+        bloom.position.set(x, y, 0.58);
+        scene.add(bloom);
+        muzzleFlashes.push({ mesh: bloom, life: 1, growth: 1.12 });
       };
 
       /**
-       * Visible bullet flies right → left and destroys bubbles it passes through
-       * (random 1 / 2 / 4 / 7 or under 9). Bullet always stays on screen while flying.
+       * Brass round leaves the gun mouth (5px ahead of cursor hotspot),
+       * flies right → left. Range is either a short 100/110/120px shot
+       * or full-screen — so it doesn't vanish mid-flight for no reason.
        */
-      const fireBullet = (muzzleX: number, muzzleY: number) => {
+      const fireBullet = (cursorX: number, cursorY: number) => {
         if (prefersReduced) return;
         const now = performance.now();
         if (now - lastShotAt < SHOT_COOLDOWN_MS) return;
@@ -883,15 +1004,21 @@ export default function GravityBackground() {
           if (old) disposeBullet(old);
         }
 
-        // Corridor ~12–24px tall so the flying bullet can clip nearby bubbles
-        const bandPx = 12 + Math.random() * 12;
+        // Spawn from barrel mouth, not the cursor hotspot
+        const { x: muzzleX, y: muzzleY } = muzzleFromCursor(cursorX, cursorY);
+
+        // Narrow shot corridor so hits feel aimed, not a wide wipe
+        const bandPx = 8 + Math.random() * 8;
         const band = pxToWorldY(bandPx);
         const maxHits = rollPierceCount();
+        const rangePx = rollShotRangePx();
+        const maxTravel =
+          rangePx == null ? Number.POSITIVE_INFINITY : pxToWorldX(rangePx);
 
-        // Bright, readable tracer — flies left and pops bubbles on contact
-        const speed = 0.085;
+        // Fast brass round — tip points left (flight direction)
+        const speed = 0.14 + Math.random() * 0.02;
         const vx = -speed;
-        const vy = 0;
+        const vy = (Math.random() - 0.5) * 0.004;
         const group = new THREE.Group();
         const bulletMat = {
           transparent: true,
@@ -899,68 +1026,91 @@ export default function GravityBackground() {
           depthTest: false,
         } as const;
 
-        const core = new THREE.Mesh(
-          new THREE.CircleGeometry(1, 16),
+        // Copper tip (leading edge, left)
+        const tip = new THREE.Mesh(
+          new THREE.CircleGeometry(1, 12),
           new THREE.MeshBasicMaterial({
             ...bulletMat,
-            color: 0xfff6c8,
+            color: 0xd4a574,
             opacity: 1,
           }),
         );
-        core.scale.set(0.09, 0.028, 1);
+        tip.scale.set(0.018, 0.014, 1);
+        tip.position.set(-0.022, 0, 0.02);
 
+        // Brass body
+        const body = new THREE.Mesh(
+          new THREE.PlaneGeometry(1, 1),
+          new THREE.MeshBasicMaterial({
+            ...bulletMat,
+            color: 0xc49a4a,
+            opacity: 1,
+          }),
+        );
+        body.scale.set(0.048, 0.012, 1);
+        body.position.set(0.004, 0, 0);
+
+        // Short bright tracer just behind the round
         const trail = new THREE.Mesh(
           new THREE.PlaneGeometry(1, 1),
           new THREE.MeshBasicMaterial({
             ...bulletMat,
-            color: 0xffd76a,
-            opacity: 0.9,
+            color: 0xffe6a0,
+            opacity: 0.55,
           }),
         );
-        trail.scale.set(0.42, 0.022, 1);
-        trail.position.x = 0.22;
+        trail.scale.set(0.12, 0.006, 1);
+        trail.position.set(0.08, 0, -0.01);
 
-        const glow = new THREE.Mesh(
-          new THREE.CircleGeometry(1, 20),
+        // Thin gray smoke wake
+        const smoke = new THREE.Mesh(
+          new THREE.PlaneGeometry(1, 1),
           new THREE.MeshBasicMaterial({
             ...bulletMat,
-            color: 0xffffff,
-            opacity: 0.95,
+            color: 0xb8b4aa,
+            opacity: 0.28,
           }),
         );
-        glow.scale.set(0.055, 0.055, 1);
-        glow.position.z = 0.02;
+        smoke.scale.set(0.22, 0.014, 1);
+        smoke.position.set(0.18, 0, -0.02);
 
+        group.add(smoke);
         group.add(trail);
-        group.add(core);
-        group.add(glow);
+        group.add(body);
+        group.add(tip);
         group.position.set(muzzleX, muzzleY, 0.55);
         scene.add(group);
 
         bullets.push({
           group,
-          core,
+          tip,
+          body,
           trail,
+          smoke,
           x: muzzleX,
           y: muzzleY,
           vx,
           vy,
-          life: 1.35,
+          // Full-range backup timer; short shots end by traveled distance
+          life: rangePx == null ? 2.4 : 8,
           hitRadius: band,
-          // All destroys happen through the flying bullet (not instant hitscan)
           remaining: maxHits,
+          traveled: 0,
+          maxTravel,
         });
 
         playGunshot();
-        // Muzzle flash at the cursor tip
-        spawnBlastRing(muzzleX, muzzleY, 0.08);
-        spawnBlastRing(muzzleX - 0.04, muzzleY, 0.05);
-        for (let i = 0; i < 10; i++) {
-          spawnDroplet(muzzleX, muzzleY, i % 2 === 0 ? "spark" : "shard");
+        spawnMuzzleFlash(muzzleX, muzzleY);
+        // Hot sparks + light smoke from the muzzle
+        for (let i = 0; i < 7; i++) {
+          spawnDroplet(
+            muzzleX - 0.01 - Math.random() * 0.03,
+            muzzleY + (Math.random() - 0.5) * band * 0.8,
+            "spark",
+          );
         }
-        for (let i = 0; i < 5; i++) {
-          const sparkX = muzzleX - 0.02 - Math.random() * 0.05;
-          spawnDroplet(sparkX, muzzleY + (Math.random() - 0.5) * band, "spark");
+        for (let i = 0; i < 3; i++) {
+          spawnDroplet(muzzleX + Math.random() * 0.02, muzzleY, "shard");
         }
       };
 
@@ -1005,9 +1155,15 @@ export default function GravityBackground() {
       };
 
       const spawnBurstAt = (wx: number, wy: number) => {
-        const n =
+        const { max } = popBand();
+        const living = aliveCount();
+        const headroom = Math.max(0, max - living);
+        if (headroom <= 0) return;
+        const n = Math.min(
+          headroom,
           CLICK_SPAWN_MIN +
-          Math.floor(Math.random() * (CLICK_SPAWN_MAX - CLICK_SPAWN_MIN + 1));
+            Math.floor(Math.random() * (CLICK_SPAWN_MAX - CLICK_SPAWN_MIN + 1)),
+        );
         makeRoom(n);
         const room = Math.min(n, freeSlots.length);
         for (let i = 0; i < room; i++) {
@@ -1027,7 +1183,7 @@ export default function GravityBackground() {
 
       // Beautiful cascade from the website top on reload (staggered)
       const introTotal = prefersReduced
-        ? Math.min(24, populationTarget)
+        ? Math.min(popBand().max, populationTarget)
         : populationTarget;
       const fallThroughBudget =
         FALL_THROUGH_MIN +
@@ -1048,8 +1204,12 @@ export default function GravityBackground() {
             fallThrough: introFallGiven < fallThroughBudget && Math.random() < 0.2,
           });
           if (b?.fallThrough) introFallGiven += 1;
-          if (b && i < 12 && b.radius < 0.08) {
-            b.radius = 0.085 + Math.random() * 0.04;
+          const largeN = isMobileView() ? 5 : 12;
+          const minR = isMobileView() ? 0.055 : 0.08;
+          if (b && i < largeN && b.radius < minR) {
+            b.radius = isMobileView()
+              ? 0.06 + Math.random() * 0.03
+              : 0.085 + Math.random() * 0.04;
             syncInstance(b, true);
           }
         }
@@ -1065,23 +1225,33 @@ export default function GravityBackground() {
           if (tex) iconTextures.push(tex);
         }
         if (!iconTextures.length) return;
-        // Put EVERY icon inside a bubble (one each)
+        // Fit icons into living bubbles; on mobile never force past the 7–21 cap
+        const { max: popMax } = popBand();
+        const mobile = isMobileView();
+        const iconBudget = mobile
+          ? Math.min(iconTextures.length, Math.max(6, Math.floor(popMax * 0.75)))
+          : iconTextures.length;
         const candidates = bubbles
           .filter((b) => !b.icon && !b.bursting)
           .sort((a, c) => c.radius - a.radius);
-        for (let i = 0; i < iconTextures.length; i++) {
+        for (let i = 0; i < iconBudget; i++) {
           let b: Bubble | null | undefined = candidates[i];
           if (!b) {
+            if (aliveCount() >= popMax) break;
             b = spawnBubble({
               impulse: true,
               fromTop: true,
               nx: 0.15 + Math.random() * 0.7,
               withIcon: false,
             });
-            if (b) b.radius = 0.09 + Math.random() * 0.04;
+            if (b) b.radius = mobile
+              ? 0.07 + Math.random() * 0.03
+              : 0.09 + Math.random() * 0.04;
           }
           if (!b) break;
-          if (b.radius < 0.07) b.radius = 0.08;
+          if (b.radius < (mobile ? 0.055 : 0.07)) {
+            b.radius = mobile ? 0.06 : 0.08;
+          }
           attachIcon(b, iconTextures[i]);
         }
       });
@@ -1254,8 +1424,12 @@ export default function GravityBackground() {
               fallThrough: wantFall,
             });
             if (b) {
-              if (introSpawned < 12 && b.radius < 0.08) {
-                b.radius = 0.085 + Math.random() * 0.04;
+              const largeN = isMobileView() ? 5 : 12;
+              const minR = isMobileView() ? 0.055 : 0.08;
+              if (introSpawned < largeN && b.radius < minR) {
+                b.radius = isMobileView()
+                  ? 0.06 + Math.random() * 0.03
+                  : 0.085 + Math.random() * 0.04;
               }
               // Soft sideways drift for a prettier cascade
               b.vx += Math.sin(introSpawned * 0.7) * 0.003;
@@ -1284,20 +1458,25 @@ export default function GravityBackground() {
           if (oldest) {
             boom(oldest);
             lastAutoBoomAt = now;
-            // Occasionally pick a new 15–60 target after a blast
+            // Occasionally pick a new target in the current viewport band
             if (Math.random() < 0.35) {
               populationTarget = prefersReduced
-                ? Math.min(24, randomPopCount())
+                ? Math.min(popBand().max, randomPopCount())
                 : randomPopCount();
             }
           }
         }
+
+        // Keep population inside the active band (important on mobile 7–21)
+        const { min: popMin, max: popMax } = popBand();
+        populationTarget = Math.min(popMax, Math.max(popMin, populationTarget));
 
         // After gun shots: staggered rain from the visible top edge
         if (
           introDone &&
           gunRefillQueued > 0 &&
           freeSlots.length > 0 &&
+          aliveCount() < popMax &&
           now - lastGunRefillAt >= 90
         ) {
           makeRoom(1);
@@ -1311,6 +1490,8 @@ export default function GravityBackground() {
           });
           gunRefillQueued -= 1;
           lastGunRefillAt = now;
+        } else if (gunRefillQueued > 0 && aliveCount() >= popMax) {
+          gunRefillQueued = 0;
         }
 
         // Soft background refill if still under population target
@@ -1319,9 +1500,10 @@ export default function GravityBackground() {
           introDone &&
           gunRefillQueued <= 0 &&
           living < populationTarget &&
+          living < popMax &&
           freeSlots.length > 0
         ) {
-          const deficit = populationTarget - living;
+          const deficit = Math.min(populationTarget, popMax) - living;
           const batch = Math.min(deficit, freeSlots.length, 1);
           for (let i = 0; i < batch; i++) {
             spawnBubble({
@@ -1331,30 +1513,61 @@ export default function GravityBackground() {
           }
         }
 
+        // If over the band max (e.g. after a desktop→mobile resize), cull extras
+        if (introDone && living > popMax) {
+          let over = living - popMax;
+          for (let i = 0; i < bubbles.length && over > 0; i++) {
+            const b = bubbles[i];
+            if (b.bursting || grabbed === b || b.icon) continue;
+            boom(b);
+            over -= 1;
+            break;
+          }
+        }
+
         for (let i = bullets.length - 1; i >= 0; i--) {
           const bullet = bullets[i];
+          const step = Math.hypot(bullet.vx, bullet.vy);
           bullet.x += bullet.vx;
           bullet.y += bullet.vy;
-          bullet.life -= 0.008;
+          bullet.traveled += step;
+          bullet.life -= 0.01;
           bullet.group.position.set(bullet.x, bullet.y, 0.55);
+          // Slight trail stretch with speed
+          const travelT =
+            Number.isFinite(bullet.maxTravel) && bullet.maxTravel > 0
+              ? Math.min(1, bullet.traveled / bullet.maxTravel)
+              : Math.min(1, 1 - Math.max(0, bullet.life) / 2.4);
+          bullet.trail.scale.x = 0.12 + travelT * 0.04;
+          bullet.smoke.scale.x = 0.22 + travelT * 0.08;
 
-          const coreMat = bullet.core.material as THREE.MeshBasicMaterial;
+          const tipMat = bullet.tip.material as THREE.MeshBasicMaterial;
+          const bodyMat = bullet.body.material as THREE.MeshBasicMaterial;
           const trailMat = bullet.trail.material as THREE.MeshBasicMaterial;
-          const lifeFade = Math.max(0.25, Math.min(1, bullet.life));
-          coreMat.opacity = lifeFade;
-          trailMat.opacity = lifeFade * 0.85;
+          const smokeMat = bullet.smoke.material as THREE.MeshBasicMaterial;
+          // Fade only in the last ~18% of a short shot / life
+          const endFade =
+            Number.isFinite(bullet.maxTravel) && bullet.maxTravel > 0
+              ? travelT > 0.82
+                ? 1 - (travelT - 0.82) / 0.18
+                : 1
+              : Math.max(0.35, Math.min(1, bullet.life));
+          tipMat.opacity = endFade;
+          bodyMat.opacity = endFade;
+          trailMat.opacity = endFade * 0.5;
+          smokeMat.opacity = endFade * 0.25;
 
           // Destroy bubbles the bullet passes through (right → left)
           if (bullet.remaining > 0) {
             const hits: Bubble[] = [];
             for (const b of bubbles) {
               if (b.bursting) continue;
-              // Only bubbles at/left of the tip, on the shot line
-              if (b.x > bullet.x + b.radius * 0.2) continue;
-              if (b.x < bullet.x - 0.12) continue;
+              // Tip-led hit box — small round, not a wide laser
+              if (b.x > bullet.x + b.radius * 0.15) continue;
+              if (b.x < bullet.x - 0.08) continue;
               if (
                 Math.abs(b.y - bullet.y) <=
-                bullet.hitRadius + b.radius * b.scale
+                bullet.hitRadius + b.radius * b.scale * 0.85
               ) {
                 hits.push(b);
               }
@@ -1364,14 +1577,19 @@ export default function GravityBackground() {
             for (const b of hits) {
               if (bullet.remaining <= 0) break;
               boom(b);
+              // Quick hit spark on contact
+              spawnBlastRing(b.x, b.y, Math.max(0.04, b.radius * 0.45));
+              for (let s = 0; s < 4; s++) spawnDroplet(b.x, b.y, "spark");
               bullet.remaining -= 1;
               tracerKills += 1;
             }
             if (tracerKills > 0) queueGunRefill(tracerKills);
           }
 
-          // Keep the streak visible until it leaves the screen (even after last hit)
+          // Short shots stop at range; full shots fly until off-screen
+          const pastRange = bullet.traveled >= bullet.maxTravel;
           const out =
+            pastRange ||
             bullet.x < bounds.left - 0.15 ||
             bullet.x > bounds.right + 0.15 ||
             bullet.y < bounds.bottom - 0.15 ||
@@ -1380,6 +1598,21 @@ export default function GravityBackground() {
           if (out) {
             disposeBullet(bullet);
             bullets.splice(i, 1);
+          }
+        }
+
+        for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
+          const flash = muzzleFlashes[i];
+          flash.life -= 0.085;
+          flash.mesh.scale.x *= flash.growth;
+          flash.mesh.scale.y *= flash.growth * 0.96;
+          const mat = flash.mesh.material as THREE.MeshBasicMaterial;
+          mat.opacity = Math.max(0, flash.life);
+          if (flash.life <= 0) {
+            scene.remove(flash.mesh);
+            flash.mesh.geometry.dispose();
+            mat.dispose();
+            muzzleFlashes.splice(i, 1);
           }
         }
 
@@ -1564,7 +1797,14 @@ export default function GravityBackground() {
       };
       animate();
 
-      const onResize = () => resize();
+      const onResize = () => {
+        resize();
+        // Re-fit population target when crossing mobile ↔ desktop
+        const { min, max } = popBand();
+        if (populationTarget < min || populationTarget > max) {
+          populationTarget = randomPopCount();
+        }
+      };
       window.addEventListener("resize", onResize);
 
       return () => {
@@ -1582,6 +1822,11 @@ export default function GravityBackground() {
           scene.remove(ring.mesh);
           ring.mesh.geometry.dispose();
           (ring.mesh.material as THREE.Material).dispose();
+        }
+        for (const flash of muzzleFlashes) {
+          scene.remove(flash.mesh);
+          flash.mesh.geometry.dispose();
+          (flash.mesh.material as THREE.Material).dispose();
         }
         for (const bullet of bullets) disposeBullet(bullet);
         for (const tex of iconTextures) tex.dispose();
