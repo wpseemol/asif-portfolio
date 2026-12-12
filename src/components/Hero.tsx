@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import GravityBackground from "./GravityBackground";
+import HeroProjectsStage from "./HeroProjectsStage";
 import MagneticButton from "./MagneticButton";
 
 export default function Hero() {
@@ -72,7 +73,7 @@ export default function Hero() {
       />
 
       <div className="site-container pointer-events-none relative z-10 flex min-h-[100svh] flex-col justify-end pb-16 pt-28 md:justify-center md:pb-24 md:pt-24">
-        <div className="max-w-xl">
+        <div className="max-w-xl md:max-w-[min(36rem,46%)]">
           <p
             data-hero-brand
             className="font-[family-name:var(--font-display)] text-5xl leading-[0.95] tracking-tight text-(--fg) sm:text-6xl md:text-7xl lg:text-8xl"
@@ -123,9 +124,11 @@ export default function Hero() {
         </div>
       </div>
 
+      <HeroProjectsStage />
+
       <div
         aria-hidden
-        className="pointer-events-none absolute right-6 top-24 z-10 grid grid-cols-4 gap-1.5 opacity-60 md:right-10 md:top-28 md:grid-cols-5"
+        className="pointer-events-none absolute right-6 top-24 z-10 hidden grid-cols-4 gap-1.5 opacity-50 lg:right-10 lg:top-28 lg:grid lg:grid-cols-5"
       >
         {Array.from({ length: 20 }).map((_, i) => (
           <span key={i} className="size-1 rounded-full bg-(--fg)/70" />
