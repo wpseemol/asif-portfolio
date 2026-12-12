@@ -7,18 +7,18 @@ import { personal } from "@/lib/personal";
 export const metadata: Metadata = {
   title: "About",
   description:
-    "About Asif Iqbol Suzon — graphic designer, video editor, and content creator for companies.",
+    "About Asif Iqbol Suzon — digital marketing, graphic design, video, UI/UX, and branding for companies.",
 };
 
 const skills = [
   "Brand identity",
-  "Social creatives",
-  "Print & packaging",
-  "Short-form video",
-  "Promo ads",
-  "Captions & motion",
-  "Content calendars",
-  "Campaign storytelling",
+  "Social & ad creatives",
+  "Packaging & print",
+  "Digital marketing",
+  "UI/UX & SaaS",
+  "Reels & promo video",
+  "Motion graphics",
+  "Campaign strategy",
 ];
 
 export default function AboutPage() {

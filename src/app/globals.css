@@ -4,6 +4,7 @@
 :root {
   --bg: #1e2733;
   --bg-elevated: #161d27;
+  --bg-soft: #242d3a;
   --fg: #e8e4dc;
   --fg-muted: #a8a49a;
   --sage: #3d6b58;
@@ -23,22 +24,23 @@
   --cream-muted: var(--fg-muted);
 }
 
-/* White / light mode */
+/* Light mode — cool off-white (not pure #fff), with distinct section tones */
 html[data-theme="light"],
 html.light {
-  --bg: #ffffff;
-  --bg-elevated: #f4f6f8;
-  --fg: #141a22;
-  --fg-muted: #5a6573;
-  --sage: #3d6b58;
-  --sage-bright: #2f5545;
-  --gold: #a8843f;
-  --border: color-mix(in oklab, #141a22 12%, transparent);
-  --overlay-strong: color-mix(in oklab, #ffffff 94%, transparent);
-  --overlay-mid: color-mix(in oklab, #ffffff 82%, transparent);
-  --overlay-soft: color-mix(in oklab, #ffffff 45%, transparent);
-  --hero-scrim-from: #ffffff;
-  --dot: color-mix(in oklab, #141a22 16%, transparent);
+  --bg: #eceef1;
+  --bg-elevated: #e1e5ea;
+  --bg-soft: #f4f5f7;
+  --fg: #1a212b;
+  --fg-muted: #5c6673;
+  --sage: #3a6754;
+  --sage-bright: #2c5343;
+  --gold: #8f7340;
+  --border: color-mix(in oklab, #1a212b 11%, transparent);
+  --overlay-strong: color-mix(in oklab, #eceef1 94%, transparent);
+  --overlay-mid: color-mix(in oklab, #eceef1 80%, transparent);
+  --overlay-soft: color-mix(in oklab, #eceef1 46%, transparent);
+  --hero-scrim-from: #eceef1;
+  --dot: color-mix(in oklab, #1a212b 12%, transparent);
   --background: var(--bg);
   --foreground: var(--fg);
   --ink: var(--bg);
@@ -51,6 +53,7 @@ html[data-theme="dark"],
 html.dark {
   --bg: #1e2733;
   --bg-elevated: #161d27;
+  --bg-soft: #242d3a;
   --fg: #e8e4dc;
   --fg-muted: #a8a49a;
   --sage: #3d6b58;
@@ -119,36 +122,36 @@ a {
   text-underline-offset: 0.2em;
 }
 
-/* VIP tool accent themes — deep/mid match site --bg / --bg-elevated */
+/* VIP editors stay dark chrome in both themes (readable white UI + brand glow) */
 .vip-photoshop {
   --vip: #31a8ff;
-  --vip-deep: var(--bg-elevated);
-  --vip-mid: var(--bg);
+  --vip-deep: #121820;
+  --vip-mid: #1a222c;
   --vip-glow: color-mix(in oklab, #31a8ff 35%, transparent);
 }
 
 .vip-illustrator {
   /* Cool cyan — matches cool suite (not warm red/orange) */
   --vip: #5eead4;
-  --vip-deep: var(--bg-elevated);
-  --vip-mid: var(--bg);
+  --vip-deep: #121820;
+  --vip-mid: #1a222c;
   --vip-glow: color-mix(in oklab, #5eead4 32%, transparent);
 }
 
 .vip-premiere {
   /* Cool violet — same cool family as Illustrator / suite */
   --vip: #a5b4fc;
-  --vip-deep: var(--bg-elevated);
-  --vip-mid: var(--bg);
+  --vip-deep: #121820;
+  --vip-mid: #1a222c;
   --vip-glow: color-mix(in oklab, #a5b4fc 35%, transparent);
 }
 
 /* GSAP button__flair — background grows from cursor */
 .button.button--flair {
-  --flair-label: #e8e4dc;
+  --flair-label: #f2f4f6;
   --flair-label-active: #142018;
   --flair-bg: var(--sage);
-  --flair-fill: #e8e4dc;
+  --flair-fill: #f2f4f6;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -165,7 +168,7 @@ a {
 
 .button.button--stroke {
   --flair-label: var(--fg);
-  --flair-label-active: #e8e4dc;
+  --flair-label-active: #f2f4f6;
   --flair-bg: transparent;
   --flair-fill: var(--sage);
   border: 2px solid var(--border);
@@ -175,12 +178,27 @@ a {
 
 .button.button--soft {
   --flair-label: var(--sage-bright);
-  --flair-label-active: #e8e4dc;
+  --flair-label-active: #f2f4f6;
   --flair-bg: transparent;
   --flair-fill: var(--sage);
   border: 2px solid color-mix(in oklab, var(--sage) 40%, transparent);
   border-radius: 2px;
   background: transparent;
+}
+
+/* Light mode fill: darker ink on sage hover fill for professional contrast */
+html[data-theme="light"] .button.button--flair:not(.button--stroke):not(.button--soft),
+html.light .button.button--flair:not(.button--stroke):not(.button--soft) {
+  --flair-label: #f2f4f6;
+  --flair-label-active: #142018;
+  --flair-fill: #f2f4f6;
+}
+
+html[data-theme="light"] .button.button--stroke,
+html.light .button.button--stroke,
+html[data-theme="light"] .button.button--soft,
+html.light .button.button--soft {
+  --flair-label-active: #f2f4f6;
 }
 
 .button__flair {
@@ -346,7 +364,7 @@ a {
   box-sizing: border-box;
 }
 
-/* Photopea-style workspace using site primary surfaces */
+/* Document paper uses site surface; editor chrome stays on --vip-* */
 .vip-photoshop .demo-viewport {
   background: var(--bg);
   background-image: none;
@@ -355,7 +373,7 @@ a {
 .vip-photoshop .demo-canvas-pad,
 .vip-illustrator .demo-canvas-pad,
 .vip-premiere .demo-canvas-pad {
-  background: color-mix(in oklab, var(--bg) 88%, black);
+  background: color-mix(in oklab, var(--vip-mid) 88%, black);
 }
 
 .vip-illustrator .demo-viewport,

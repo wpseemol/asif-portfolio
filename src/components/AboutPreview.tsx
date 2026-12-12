@@ -38,7 +38,7 @@ export default function AboutPreview() {
   return (
     <section
       ref={rootRef}
-      className="relative overflow-hidden bg-(--bg) py-24 md:py-32"
+      className="relative overflow-hidden bg-(--bg-soft) py-24 md:py-32"
     >
       <div
         aria-hidden
@@ -63,9 +63,9 @@ export default function AboutPreview() {
         </div>
         <div className="space-y-6 text-base leading-relaxed text-(--fg-muted) md:text-lg">
           <p data-about>
-            I&apos;m Asif Iqbol Suzon — a graphic designer, video editor, and
-            content creator helping companies shape how they look and sound
-            online.
+            I&apos;m Asif Iqbol Suzon — a designer and marketer helping companies
+            with branding, campaigns, UI/UX, and video that shape how they look
+            and grow online.
           </p>
           <p data-about>
             From brand visuals to polished edits and ready-to-post content, the

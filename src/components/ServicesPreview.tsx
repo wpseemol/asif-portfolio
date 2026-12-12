@@ -39,7 +39,7 @@ export default function ServicesPreview() {
   return (
     <section
       ref={rootRef}
-      className="relative border-t border-(--border) bg-(--bg-elevated) py-24 md:py-32"
+      className="relative border-t border-(--border) bg-(--bg) py-24 md:py-32"
     >
       <div className="site-container">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">

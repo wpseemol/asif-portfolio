@@ -54,7 +54,7 @@ export default function ContactPreview() {
           Let&apos;s make something for your company
         </h2>
         <p data-contact className="mt-5 max-w-lg text-(--fg-muted)">
-          Reach out for graphic design, video editing, or content creation —
+          Reach out for digital marketing, design, video, UI/UX, or branding —
           projects and ongoing work welcome.
         </p>
         <div data-contact className="mt-10 flex flex-wrap gap-4">

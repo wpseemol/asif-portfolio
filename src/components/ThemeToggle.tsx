@@ -13,11 +13,11 @@ export default function ThemeToggle() {
       aria-label={
         ready
           ? isDark
-            ? "Switch to white mode"
+            ? "Switch to light mode"
             : "Switch to dark mode"
           : "Toggle color theme"
       }
-      title={isDark ? "White mode" : "Dark mode"}
+      title={isDark ? "Light mode" : "Dark mode"}
       className="inline-flex h-9 items-center gap-2 border border-(--border) px-2.5 text-(--fg-muted) transition-colors hover:border-(--sage) hover:text-(--fg)"
     >
       {isDark ? (

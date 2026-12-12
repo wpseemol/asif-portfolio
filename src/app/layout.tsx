@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     template: "%s · Asif Iqbol Suzon",
   },
   description:
-    "Portfolio of Asif Iqbol Suzon — graphic designer, video editor, and content creator for companies.",
+    "Portfolio of Asif Iqbol Suzon — digital marketing, graphic design, video production, UI/UX, and branding for companies.",
 };
 
 const themeInitScript = `

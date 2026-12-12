@@ -7,7 +7,7 @@ import { services } from "@/lib/services";
 export const metadata: Metadata = {
   title: "Services",
   description:
-    "Graphic design, video editing, and content creation packages for companies — with demo deliverables and pricing.",
+    "Digital marketing, graphic design, video production, UI/UX, and branding packages for companies — with deliverables and demo pricing.",
 };
 
 export default function ServicesPage() {
@@ -15,8 +15,8 @@ export default function ServicesPage() {
     <>
       <PageHero
         eyebrow="Services"
-        title="Design, video, and content for your company"
-        description="Demo packages and sample projects so you can see how the work is scoped. Final pricing depends on brief, volume, and timeline."
+        title="Marketing, design, video, UI/UX & branding"
+        description="Five service lines for companies — from campaigns and creatives to product UI and full brand identity. Final pricing depends on brief, volume, and timeline."
       />
 
       <VipToolSections />

@@ -24,11 +24,23 @@
 .DS_Store
 *.pem
 
-# local media (kept on disk, not in git)
+# local media / images (kept on disk, not in git)
 /public/icons/
-/public/images/*
-# Keep README markdown image in git
-!/public/images/readme-demo-preview.png
+/public/images/
+/public/projects/
+/public/demo/
+/public/cursors/
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.gif
+*.avif
+*.ico
+# Keep app favicons in git
+!/src/app/icon.png
+!/src/app/apple-icon.png
+!/src/app/favicon.ico
 
 # debug
 npm-debug.log*

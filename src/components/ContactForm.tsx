@@ -67,9 +67,11 @@ export default function ContactForm() {
           className="mt-2 w-full border border-(--border) bg-transparent px-3 py-3 text-(--fg) outline-none focus:border-(--sage)"
           defaultValue="Graphic Design"
         >
+          <option>Digital Marketing</option>
           <option>Graphic Design</option>
-          <option>Video Editing</option>
-          <option>Content Creator</option>
+          <option>Video Production & Editing</option>
+          <option>UI/UX Design</option>
+          <option>Branding & Brand Identity</option>
           <option>Not sure yet</option>
         </select>
       </label>

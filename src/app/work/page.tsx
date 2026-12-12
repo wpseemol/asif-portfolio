@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageHero from "@/components/PageHero";
-import { workItems } from "@/lib/work";
+import WorkGallery from "@/components/WorkGallery";
+import { behanceProfileUrl, workItems } from "@/lib/work";
 
 export const metadata: Metadata = {
   title: "Work",
   description:
-    "Selected demo projects in graphic design, video editing, and content creation by Asif Iqbol Suzon.",
+    "Selected projects by Asif Iqbol Suzon — graphic design, branding, digital marketing, video, and UI/UX from Behance.",
 };
 
 export default function WorkPage() {
@@ -15,41 +16,31 @@ export default function WorkPage() {
       <PageHero
         eyebrow="Work"
         title="Selected projects"
-        description="Demo case studies showing the kind of design, video, and content work I deliver for companies."
+        description={`Real client and campaign work across design, branding, and marketing — ${workItems.length} projects from Behance, presented for companies ready to hire.`}
       />
 
       <section className="bg-(--bg) py-16 md:py-24">
         <div className="site-container">
-          <ul className="divide-y divide-(--border) border-y border-(--border)">
-            {workItems.map((item) => (
-              <li
-                key={item.slug}
-                className="grid gap-3 py-8 md:grid-cols-[1.3fr_0.7fr_0.5fr_1.5fr] md:items-baseline md:gap-8"
-              >
-                <h2 className="font-[family-name:var(--font-display)] text-2xl text-(--fg) md:text-3xl">
-                  {item.title}
-                </h2>
-                <p className="text-sm text-(--sage-bright)">
-                  {item.category}
-                </p>
-                <p className="text-sm text-(--fg-muted)">
-                  {item.client} · {item.year}
-                </p>
-                <p className="text-(--fg-muted)">{item.summary}</p>
-              </li>
-            ))}
-          </ul>
+          <WorkGallery />
 
-          <div className="mt-14 flex flex-wrap gap-4">
+          <div className="mt-16 flex flex-wrap gap-4 border-t border-(--border) pt-10">
             <Link
               href="/services"
               className="inline-flex items-center border border-(--border) px-6 py-3 text-sm text-(--fg) transition-colors hover:border-(--fg-muted)"
             >
               View services
             </Link>
+            <a
+              href={behanceProfileUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center border border-(--border) px-6 py-3 text-sm text-(--fg) transition-colors hover:border-(--fg-muted)"
+            >
+              Open Behance
+            </a>
             <Link
               href="/contact"
-              className="inline-flex items-center bg-(--sage) px-6 py-3 text-sm font-medium tracking-wide text-[#e8e4dc] transition-colors hover:bg-(--sage-bright)"
+              className="inline-flex items-center bg-(--sage) px-6 py-3 text-sm font-medium tracking-wide text-[#f2f4f6] transition-colors hover:bg-(--sage-bright)"
             >
               Start a project
             </Link>

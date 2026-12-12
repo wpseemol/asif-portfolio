@@ -8,7 +8,7 @@ import { personal } from "@/lib/personal";
 export const metadata: Metadata = {
   title: "Contact",
   description:
-    "Contact Asif Iqbol Suzon for graphic design, video editing, and content creation — personal details and project form.",
+    "Contact Asif Iqbol Suzon for digital marketing, graphic design, video, UI/UX, and branding — personal details and project form.",
 };
 
 export default function ContactPage() {
@@ -17,7 +17,7 @@ export default function ContactPage() {
       <PageHero
         eyebrow="Contact"
         title="Let's talk about your company project"
-        description="Share a brief below or message me on Facebook. I reply with clear next steps for design, video, or content work."
+        description="Share a brief below or message me on Facebook / Behance. I reply with clear next steps for marketing, design, video, or product UI."
       />
 
       <section className="bg-(--bg) py-16 md:py-24">
@@ -47,6 +47,17 @@ export default function ContactPage() {
                   className="mt-2 inline-block text-(--fg) underline decoration-(--border) underline-offset-4 hover:text-(--sage-bright)"
                 >
                   {personal.facebookHandle}
+                </a>
+              </li>
+              <li>
+                <p className="text-xs uppercase tracking-[0.2em]">Behance</p>
+                <a
+                  href={personal.behance}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-block text-(--fg) underline decoration-(--border) underline-offset-4 hover:text-(--sage-bright)"
+                >
+                  behance.net/asifiqbalsuzon
                 </a>
               </li>
               <li>

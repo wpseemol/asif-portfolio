@@ -11,17 +11,17 @@ const copy = {
   photoshop: {
     title: "Need real Photoshop work?",
     contactHref: "/services",
-    bottom: "Prime Services · graphic · video · content",
+    bottom: "Prime Services · marketing · design · branding",
   },
   illustrator: {
     title: "Need a real logo system?",
     contactHref: "/services",
-    bottom: "Prime Services · logos · icons · vectors",
+    bottom: "Prime Services · logos · identity · packaging",
   },
   premiere: {
     title: "Need a real video edit?",
     contactHref: "/services",
-    bottom: "Prime Services · reels · ads · captions",
+    bottom: "Prime Services · reels · ads · motion",
   },
 } as const;
 

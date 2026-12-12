@@ -36,7 +36,7 @@ export default function WhyVisit() {
   return (
     <section
       ref={rootRef}
-      className="relative z-[1] border-t border-(--border) bg-(--bg) py-20 md:py-28"
+      className="relative z-[1] border-t border-(--border) bg-(--bg-soft) py-20 md:py-28"
     >
       <div className="site-container">
         <div data-why className="max-w-2xl">
@@ -57,7 +57,7 @@ export default function WhyVisit() {
             <li
               key={item.title}
               data-why
-              className="border border-(--border) bg-(--bg-elevated) p-6"
+              className="border border-(--border) bg-(--bg) p-6"
             >
               <h3 className="font-[family-name:var(--font-display)] text-xl text-(--fg)">
                 {item.title}
