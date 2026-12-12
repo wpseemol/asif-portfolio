@@ -66,24 +66,37 @@ type MuzzleFlash = {
 
 const GUN_SOUND_KEY = "asif-gun-sound";
 
-const ICON_SRCS = [
+/** Real Adobe app badges that already live in /public/icons */
+const APP_ICON_SRCS = [
   "/icons/photoshop.png",
   "/icons/illustrator.png",
-  "/icons/photo%20shp%202.png",
   "/icons/Primari%20pro.png",
-  "/icons/image1.png",
+  "/icons/photo%20shp%202.png",
   "/icons/image.png",
-  "/icons/image%20%281%29.png",
-  "/icons/image%20%282%29.png",
-  "/icons/image%20%283%29.png",
-  "/icons/image%20%284%29.png",
-  "/icons/image%20%285%29.png",
-  "/icons/image%20%286%29.png",
-  "/icons/image%20%287%29.png",
-  "/icons/image%20%288%29.png",
-  "/icons/image%20%289%29.png",
-  "/icons/image%20%2810%29.png",
+  "/icons/image1.png",
 ];
+
+/** Photoshop / Illustrator / Premiere-style toolbar tools as bubble stickers */
+const TOOL_STICKERS = [
+  "move",
+  "crop",
+  "brush",
+  "select",
+  "eraser",
+  "eyedropper",
+  "pen",
+  "type",
+  "zoom",
+  "hand",
+  "lasso",
+  "wand",
+  "rect",
+  "ellipse",
+  "razor",
+  "text",
+] as const;
+
+type ToolStickerId = (typeof TOOL_STICKERS)[number];
 
 const GLASS_CLEAR = [0xf2f8fc, 0xe8f4fa, 0xdceef6, 0xf8fcfe, 0xe0f0f8];
 const GLASS_AMBER = [0xf0d4a8, 0xe8c89a, 0xd4b07a, 0xf5e0b8];
@@ -97,7 +110,7 @@ const POP_MAX_MOBILE = 21;
 const MOBILE_MQ = "(max-width: 767px)";
 /** Instanced capacity — must cover the high end + click bursts */
 const MAX_COUNT = 80;
-const MAX_ICONS = ICON_SRCS.length;
+const MAX_ICONS = APP_ICON_SRCS.length + TOOL_STICKERS.length;
 const MAX_DROPLETS = 96;
 const MAX_BLAST_RINGS = 12;
 const MAX_MUZZLE_FLASHES = 8;
