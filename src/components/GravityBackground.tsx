@@ -309,6 +309,396 @@ function loadTexture(url: string): Promise<THREE.Texture> {
   });
 }
 
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+/** Soft sticker plate so tool glyphs read like real UI chips stuck in glass */
+function paintStickerPlate(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  fill: string,
+  rim: string,
+) {
+  const pad = size * 0.08;
+  const box = size - pad * 2;
+  const x = pad;
+  const y = pad;
+  const r = box * 0.22;
+
+  // Drop shadow under the sticker
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.45)";
+  ctx.shadowBlur = size * 0.08;
+  ctx.shadowOffsetY = size * 0.03;
+  roundRectPath(ctx, x, y, box, box, r);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.restore();
+
+  // Body + subtle top gloss
+  roundRectPath(ctx, x, y, box, box, r);
+  const gloss = ctx.createLinearGradient(x, y, x, y + box);
+  gloss.addColorStop(0, "rgba(255,255,255,0.16)");
+  gloss.addColorStop(0.45, "rgba(255,255,255,0)");
+  gloss.addColorStop(1, "rgba(0,0,0,0.22)");
+  ctx.fillStyle = gloss;
+  ctx.fill();
+
+  roundRectPath(ctx, x + 1, y + 1, box - 2, box - 2, r * 0.9);
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = Math.max(1.5, size * 0.018);
+  ctx.stroke();
+}
+
+function strokeToolPath(
+  ctx: CanvasRenderingContext2D,
+  color: string,
+  lineWidth: number,
+) {
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+}
+
+/** Adobe-ish toolbar glyphs drawn into the sticker */
+function drawToolGlyph(
+  ctx: CanvasRenderingContext2D,
+  id: ToolStickerId,
+  cx: number,
+  cy: number,
+  s: number,
+  color: string,
+) {
+  const lw = Math.max(2, s * 0.09);
+  strokeToolPath(ctx, color, lw);
+  ctx.beginPath();
+
+  switch (id) {
+    case "move": {
+      // Cross arrows
+      ctx.moveTo(cx, cy - s * 0.42);
+      ctx.lineTo(cx, cy + s * 0.42);
+      ctx.moveTo(cx - s * 0.42, cy);
+      ctx.lineTo(cx + s * 0.42, cy);
+      ctx.stroke();
+      // Arrow heads
+      const h = s * 0.14;
+      for (const [dx, dy, ax, ay] of [
+        [0, -1, 0, -s * 0.42],
+        [0, 1, 0, s * 0.42],
+        [-1, 0, -s * 0.42, 0],
+        [1, 0, s * 0.42, 0],
+      ] as const) {
+        ctx.beginPath();
+        ctx.moveTo(cx + ax, cy + ay);
+        ctx.lineTo(cx + ax - dy * h - dx * h, cy + ay + dx * h - dy * h);
+        ctx.lineTo(cx + ax + dy * h - dx * h, cy + ay - dx * h - dy * h);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    }
+    case "crop": {
+      ctx.moveTo(cx - s * 0.35, cy - s * 0.45);
+      ctx.lineTo(cx - s * 0.35, cy + s * 0.28);
+      ctx.lineTo(cx + s * 0.45, cy + s * 0.28);
+      ctx.moveTo(cx + s * 0.35, cy + s * 0.45);
+      ctx.lineTo(cx + s * 0.35, cy - s * 0.28);
+      ctx.lineTo(cx - s * 0.45, cy - s * 0.28);
+      ctx.stroke();
+      break;
+    }
+    case "brush": {
+      ctx.moveTo(cx - s * 0.32, cy + s * 0.38);
+      ctx.quadraticCurveTo(cx - s * 0.05, cy + s * 0.1, cx + s * 0.08, cy - s * 0.05);
+      ctx.lineTo(cx + s * 0.32, cy - s * 0.32);
+      ctx.lineTo(cx + s * 0.18, cy - s * 0.42);
+      ctx.lineTo(cx - s * 0.08, cy - s * 0.15);
+      ctx.quadraticCurveTo(cx - s * 0.25, cy + s * 0.05, cx - s * 0.38, cy + s * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case "select": {
+      // Classic pointer / selection cursor
+      ctx.moveTo(cx - s * 0.28, cy - s * 0.4);
+      ctx.lineTo(cx - s * 0.28, cy + s * 0.28);
+      ctx.lineTo(cx - s * 0.05, cy + s * 0.08);
+      ctx.lineTo(cx + s * 0.12, cy + s * 0.42);
+      ctx.lineTo(cx + s * 0.28, cy + s * 0.34);
+      ctx.lineTo(cx + s * 0.08, cy + s * 0.02);
+      ctx.lineTo(cx + s * 0.32, cy - s * 0.02);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case "eraser": {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.4);
+      // Trapezoid eraser body
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.3, -s * 0.16);
+      ctx.lineTo(s * 0.34, -s * 0.2);
+      ctx.lineTo(s * 0.34, s * 0.2);
+      ctx.lineTo(-s * 0.3, s * 0.16);
+      ctx.closePath();
+      ctx.fill();
+      // Felt tip band
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(-s * 0.3, -s * 0.16, s * 0.16, s * 0.32);
+      ctx.restore();
+      break;
+    }
+    case "eyedropper": {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.7);
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.4);
+      ctx.lineTo(s * 0.12, -s * 0.2);
+      ctx.lineTo(s * 0.08, s * 0.22);
+      ctx.lineTo(-s * 0.08, s * 0.22);
+      ctx.lineTo(-s * 0.12, -s * 0.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, s * 0.32, s * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+    case "pen": {
+      ctx.moveTo(cx - s * 0.3, cy + s * 0.35);
+      ctx.lineTo(cx - s * 0.18, cy + s * 0.1);
+      ctx.lineTo(cx + s * 0.28, cy - s * 0.36);
+      ctx.lineTo(cx + s * 0.38, cy - s * 0.22);
+      ctx.lineTo(cx - s * 0.08, cy + s * 0.22);
+      ctx.lineTo(cx - s * 0.3, cy + s * 0.35);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx + s * 0.33, cy - s * 0.29, s * 0.06, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case "type":
+    case "text": {
+      ctx.moveTo(cx - s * 0.32, cy - s * 0.28);
+      ctx.lineTo(cx + s * 0.32, cy - s * 0.28);
+      ctx.moveTo(cx, cy - s * 0.28);
+      ctx.lineTo(cx, cy + s * 0.36);
+      ctx.moveTo(cx - s * 0.18, cy + s * 0.36);
+      ctx.lineTo(cx + s * 0.18, cy + s * 0.36);
+      ctx.stroke();
+      break;
+    }
+    case "zoom": {
+      ctx.arc(cx - s * 0.06, cy - s * 0.06, s * 0.28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + s * 0.14, cy + s * 0.14);
+      ctx.lineTo(cx + s * 0.38, cy + s * 0.38);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - s * 0.18, cy - s * 0.06);
+      ctx.lineTo(cx + s * 0.06, cy - s * 0.06);
+      ctx.moveTo(cx - s * 0.06, cy - s * 0.18);
+      ctx.lineTo(cx - s * 0.06, cy + s * 0.06);
+      ctx.stroke();
+      break;
+    }
+    case "hand": {
+      roundRectPath(ctx, cx - s * 0.12, cy - s * 0.05, s * 0.24, s * 0.4, s * 0.08);
+      ctx.fill();
+      for (const ox of [-0.28, -0.1, 0.08, 0.26]) {
+        roundRectPath(
+          ctx,
+          cx + s * ox - s * 0.06,
+          cy - s * 0.38,
+          s * 0.12,
+          s * 0.34,
+          s * 0.06,
+        );
+        ctx.fill();
+      }
+      break;
+    }
+    case "lasso": {
+      ctx.ellipse(cx, cy, s * 0.32, s * 0.24, -0.35, 0, Math.PI * 1.7);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + s * 0.18, cy + s * 0.18);
+      ctx.quadraticCurveTo(cx + s * 0.35, cy + s * 0.4, cx + s * 0.12, cy + s * 0.42);
+      ctx.stroke();
+      break;
+    }
+    case "wand": {
+      ctx.moveTo(cx - s * 0.28, cy + s * 0.32);
+      ctx.lineTo(cx + s * 0.22, cy - s * 0.22);
+      ctx.stroke();
+      ctx.beginPath();
+      for (const [a, b] of [
+        [cx + s * 0.18, cy - s * 0.38],
+        [cx + s * 0.38, cy - s * 0.18],
+        [cx + s * 0.02, cy - s * 0.28],
+      ] as const) {
+        ctx.moveTo(a, b - s * 0.1);
+        ctx.lineTo(a, b + s * 0.1);
+        ctx.moveTo(a - s * 0.1, b);
+        ctx.lineTo(a + s * 0.1, b);
+      }
+      ctx.stroke();
+      break;
+    }
+    case "rect": {
+      roundRectPath(ctx, cx - s * 0.34, cy - s * 0.26, s * 0.68, s * 0.52, s * 0.04);
+      ctx.stroke();
+      break;
+    }
+    case "ellipse": {
+      ctx.ellipse(cx, cy, s * 0.36, s * 0.26, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case "razor": {
+      // Premiere-style razor / blade
+      ctx.moveTo(cx - s * 0.4, cy - s * 0.08);
+      ctx.lineTo(cx + s * 0.4, cy - s * 0.08);
+      ctx.moveTo(cx, cy - s * 0.38);
+      ctx.lineTo(cx, cy + s * 0.38);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - s * 0.12, cy - s * 0.08);
+      ctx.lineTo(cx, cy + s * 0.22);
+      ctx.lineTo(cx + s * 0.12, cy - s * 0.08);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+const TOOL_STICKER_THEME: Record<
+  ToolStickerId,
+  { fill: string; rim: string; glyph: string }
+> = {
+  move: { fill: "#1f242c", rim: "#6b7cff", glyph: "#e8ecff" },
+  crop: { fill: "#1a2330", rim: "#31a8ff", glyph: "#d7efff" },
+  brush: { fill: "#241c18", rim: "#ff9a62", glyph: "#ffe6d6" },
+  select: { fill: "#1c1f26", rim: "#c9d1d9", glyph: "#ffffff" },
+  eraser: { fill: "#222018", rim: "#f0c36a", glyph: "#fff3d6" },
+  eyedropper: { fill: "#1a2220", rim: "#5ee2a0", glyph: "#dcffe8" },
+  pen: { fill: "#2a1a12", rim: "#ff7c1f", glyph: "#ffe0c8" }, // Illustrator-ish
+  type: { fill: "#1b2030", rim: "#9db7ff", glyph: "#eef2ff" },
+  text: { fill: "#1b2030", rim: "#9db7ff", glyph: "#eef2ff" },
+  zoom: { fill: "#182028", rim: "#7ad7ff", glyph: "#e5f8ff" },
+  hand: { fill: "#201c18", rim: "#e0b48a", glyph: "#fff0e0" },
+  lasso: { fill: "#1c2430", rim: "#7ec8ff", glyph: "#e8f5ff" },
+  wand: { fill: "#241828", rim: "#d6a0ff", glyph: "#f6e8ff" },
+  rect: { fill: "#2a160e", rim: "#ff9a57", glyph: "#ffe8d8" },
+  ellipse: { fill: "#2a160e", rim: "#ff9a57", glyph: "#ffe8d8" },
+  razor: { fill: "#1a1024", rim: "#ea77ff", glyph: "#f8e6ff" }, // Premiere-ish
+};
+
+function makeToolStickerTexture(id: ToolStickerId): THREE.Texture {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas");
+
+  ctx.clearRect(0, 0, size, size);
+  const theme = TOOL_STICKER_THEME[id];
+  paintStickerPlate(ctx, size, theme.fill, theme.rim);
+  drawToolGlyph(ctx, id, size / 2, size / 2, size * 0.28, theme.glyph);
+
+  // Tiny glass highlight so it feels stuck under bubble sheen
+  const hx = size * 0.28;
+  const hy = size * 0.26;
+  const shine = ctx.createRadialGradient(hx, hy, 0, hx, hy, size * 0.18);
+  shine.addColorStop(0, "rgba(255,255,255,0.35)");
+  shine.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = shine;
+  ctx.beginPath();
+  ctx.ellipse(hx, hy, size * 0.14, size * 0.08, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeAppBadgeTexture(
+  label: string,
+  fill: string,
+  rim: string,
+  text: string,
+): THREE.Texture {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas");
+  ctx.clearRect(0, 0, size, size);
+  paintStickerPlate(ctx, size, fill, rim);
+  ctx.fillStyle = text;
+  ctx.font = `700 ${Math.round(size * 0.34)}px "Segoe UI", "Helvetica Neue", Arial, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, size / 2, size / 2 + size * 0.02);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function shuffleInPlace<T>(arr: T[]) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/** Mix real Adobe PNGs + drawn Ps/Ai/Pr tool stickers */
+function buildBubbleIconTextures(pngTextures: THREE.Texture[]) {
+  const stickers: THREE.Texture[] = [...pngTextures];
+  // Fallback / extra app badges if a PNG failed
+  stickers.push(
+    makeAppBadgeTexture("Ps", "#001e36", "#31a8ff", "#31a8ff"),
+    makeAppBadgeTexture("Ai", "#330000", "#ff9a00", "#ff9a00"),
+    makeAppBadgeTexture("Pr", "#00005b", "#9999ff", "#9999ff"),
+  );
+  for (const id of TOOL_STICKERS) {
+    stickers.push(makeToolStickerTexture(id));
+  }
+  return shuffleInPlace(stickers);
+}
+
 export default function GravityBackground() {
   const mountRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLDivElement>(null);
@@ -622,27 +1012,31 @@ export default function GravityBackground() {
 
       const makeGlassIcon = (radius: number, tex: THREE.Texture) => {
         const group = new THREE.Group();
+        // Square sticker plane — sits inside the glass like a real stuck chip
+        const stickerSize = radius * 0.92;
         const icon = new THREE.Mesh(
-          new THREE.CircleGeometry(radius * 0.55, 32),
+          new THREE.PlaneGeometry(1, 1),
           new THREE.MeshBasicMaterial({
             map: tex,
             transparent: true,
-            opacity: 0.94,
+            opacity: 0.98,
             depthWrite: false,
           }),
         );
-        icon.position.z = 0.02;
+        icon.scale.set(stickerSize, stickerSize, 1);
+        icon.position.z = 0.03;
+        // Soft oval sheen over the sticker (bubble refraction)
         const sheen = new THREE.Mesh(
           new THREE.CircleGeometry(1, 16),
           new THREE.MeshBasicMaterial({
             color: 0xffffff,
             transparent: true,
-            opacity: 0.4,
+            opacity: 0.38,
             depthWrite: false,
           }),
         );
-        sheen.scale.set(radius * 0.18, radius * 0.1, 1);
-        sheen.position.set(-radius * 0.18, radius * 0.2, 0.04);
+        sheen.scale.set(radius * 0.2, radius * 0.11, 1);
+        sheen.position.set(-radius * 0.16, radius * 0.18, 0.05);
         group.add(icon);
         group.add(sheen);
         return group;
@@ -1231,19 +1625,21 @@ export default function GravityBackground() {
       }
 
       void Promise.all(
-        ICON_SRCS.map((src) => loadTexture(src).catch(() => null)),
+        APP_ICON_SRCS.map((src) => loadTexture(src).catch(() => null)),
       ).then((loaded) => {
         if (disposed) return;
-        for (const tex of loaded) {
-          if (tex) iconTextures.push(tex);
-        }
+        const pngs = loaded.filter((tex): tex is THREE.Texture => !!tex);
+        const pack = buildBubbleIconTextures(pngs);
+        for (const tex of pack) iconTextures.push(tex);
         if (!iconTextures.length) return;
-        // Fit icons into living bubbles; on mobile never force past the 7–21 cap
+
+        // Random Adobe app + tool stickers inside bubbles (mobile respects 7–21)
         const { max: popMax } = popBand();
         const mobile = isMobileView();
         const iconBudget = mobile
           ? Math.min(iconTextures.length, Math.max(6, Math.floor(popMax * 0.75)))
-          : iconTextures.length;
+          : Math.min(iconTextures.length, Math.max(14, Math.floor(popMax * 0.55)));
+        const pool = shuffleInPlace([...iconTextures]);
         const candidates = bubbles
           .filter((b) => !b.icon && !b.bursting)
           .sort((a, c) => c.radius - a.radius);
@@ -1257,15 +1653,17 @@ export default function GravityBackground() {
               nx: 0.15 + Math.random() * 0.7,
               withIcon: false,
             });
-            if (b) b.radius = mobile
-              ? 0.07 + Math.random() * 0.03
-              : 0.09 + Math.random() * 0.04;
+            if (b) {
+              b.radius = mobile
+                ? 0.07 + Math.random() * 0.03
+                : 0.09 + Math.random() * 0.04;
+            }
           }
           if (!b) break;
           if (b.radius < (mobile ? 0.055 : 0.07)) {
             b.radius = mobile ? 0.06 : 0.08;
           }
-          attachIcon(b, iconTextures[i]);
+          attachIcon(b, pool[i % pool.length]);
         }
       });
 
