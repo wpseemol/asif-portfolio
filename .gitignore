@@ -26,7 +26,7 @@
 
 # local media / images (kept on disk, not in git)
 /public/icons/
-/public/images/
+/public/images/*
 /public/projects/
 /public/demo/
 /public/cursors/
@@ -37,7 +37,8 @@
 *.gif
 *.avif
 *.ico
-# Keep app favicons in git
+# Only README preview + app favicons are committed
+!/public/images/readme-demo-preview.png
 !/src/app/icon.png
 !/src/app/apple-icon.png
 !/src/app/favicon.ico
